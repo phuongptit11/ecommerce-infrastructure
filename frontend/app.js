@@ -196,8 +196,19 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ESCAPES[c
 
 const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
+// Dấu cách không ngắt ( ) giữ "₫" luôn đi cùng con số khi xuống dòng
 function money(value) {
-  return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} ₫`;
+  return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} ₫`;
+}
+
+// Số đếm có dấu chấm phân cách hàng nghìn: 29752 -> 29.752
+function num(value) {
+  return new Intl.NumberFormat('vi-VN').format(Number(value) || 0);
+}
+
+// Cho phép số rất dài xuống dòng tại dấu chấm phân cách (chỉ dùng với chuỗi đã escape, chèn vào HTML)
+function breakable(html) {
+  return String(html).replace(/\./g, '.<wbr>');
 }
 
 function compact(value) {
@@ -819,7 +830,7 @@ async function renderSearchResults(raw) {
             </a>`
           )
           .join('') +
-        `<a class="link-arrow search-all" href="#/products?q=${encodeURIComponent(q)}">Xem tất cả ${res.pagination.totalItems} kết quả ${icon('arrow')}</a>`
+        `<a class="link-arrow search-all" href="#/products?q=${encodeURIComponent(q)}">Xem tất cả ${num(res.pagination.totalItems)} kết quả ${icon('arrow')}</a>`
       : `<p class="muted">Không tìm thấy sản phẩm phù hợp với “${esc(q)}”.</p>`;
   } catch {
     if (ticket === state.searchTicket) box.innerHTML = '<p class="muted">Không thể tìm kiếm lúc này.</p>';
@@ -1481,7 +1492,7 @@ async function viewCatalog({ query, token }) {
     ${pageHead(
       [['Trang chủ', '#/'], ['Sản phẩm', cat || f.q || f.flashSale ? '#/products' : ''], ...(cat ? [[cat.name]] : [])],
       title,
-      `${pagination.totalItems} sản phẩm`
+      `${num(pagination.totalItems)} sản phẩm`
     )}
     <div class="container catalog">
       <aside class="filters" id="filters" aria-label="Bộ lọc">
@@ -1700,7 +1711,7 @@ async function viewProduct({ params: [id], token }) {
               ${p.is_flash_sale ? `<span class="tag tag--gold">${icon('bolt')}Flash Sale</span>` : ''}
             </div>
             <div class="pd-row"><span>Tình trạng</span>
-              <span class="stock ${out ? 'is-out' : p.stock <= 10 ? 'is-low' : ''}">${out ? 'Hết hàng' : `Còn ${p.stock} sản phẩm`}</span>
+              <span class="stock ${out ? 'is-out' : p.stock <= 10 ? 'is-low' : ''}">${out ? 'Hết hàng' : `Còn ${num(p.stock)} sản phẩm`}</span>
             </div>
             <div class="pd-row"><span>Người bán</span><span>${p.seller_username ? esc(p.seller_username) : 'AuraMall Official'}</span></div>
             ${
@@ -1747,7 +1758,7 @@ async function viewProduct({ params: [id], token }) {
           <tr><th>Danh mục</th><td>${esc(p.category_name || 'Chưa phân loại')}</td></tr>
           <tr><th>Người bán</th><td>${p.seller_username ? esc(p.seller_username) : 'AuraMall Official'}</td></tr>
           <tr><th>Giá bán</th><td>${money(p.price)}${p.original_price > p.price ? ` (giá gốc ${money(p.original_price)}, giảm ${p.discount_percent}%)` : ''}</td></tr>
-          <tr><th>Tồn kho</th><td>${p.stock} sản phẩm</td></tr>
+          <tr><th>Tồn kho</th><td>${num(p.stock)} sản phẩm</td></tr>
           <tr><th>Đã bán</th><td>${Number(p.sold_count).toLocaleString('vi-VN')} sản phẩm</td></tr>
           <tr><th>Đánh giá</th><td>${Number(p.review_count) ? `${Number(p.rating).toFixed(1)} / 5 (${p.review_count} lượt)` : 'Chưa có đánh giá'}</td></tr>
           <tr><th>Flash Sale</th><td>${p.is_flash_sale ? 'Đang áp dụng' : 'Không'}</td></tr>
@@ -1879,7 +1890,7 @@ function renderCartPage() {
 function cartRowHtml(it, i = 0) {
   const p = it.product;
   const buyable = isBuyable(it);
-  const note = it.unavailable ? 'Sản phẩm không còn được bán' : p.stock <= 0 ? 'Đã hết hàng' : `Còn ${p.stock} sản phẩm`;
+  const note = it.unavailable ? 'Sản phẩm không còn được bán' : p.stock <= 0 ? 'Đã hết hàng' : `Còn ${num(p.stock)} sản phẩm`;
   return `
     <div class="cart-row ${buyable ? '' : 'is-unavailable'}" data-row="${it.productId}" style="--i:${i}">
       <span class="c-check"><input type="checkbox" class="cbx" data-change="cart-select" data-id="${it.productId}" ${state.selected.has(it.productId) && buyable ? 'checked' : ''} ${buyable ? '' : 'disabled'} aria-label="Chọn sản phẩm"></span>
@@ -1987,8 +1998,8 @@ async function viewCheckout({ token }) {
               (it) => `
               <div class="co-item">
                 <img src="${esc(imgSrc(it.product.image_url))}" alt="" loading="lazy">
-                <div><strong>${esc(it.product.name)}</strong><span>${money(it.product.price)} × ${it.quantity}</span></div>
-                <b>${money(it.product.price * it.quantity)}</b>
+                <div><strong>${esc(it.product.name)}</strong><span>${breakable(money(it.product.price))}&nbsp;× ${it.quantity}</span></div>
+                <b>${breakable(money(it.product.price * it.quantity))}</b>
               </div>`
             )
             .join('')}
@@ -2011,7 +2022,7 @@ async function viewCheckout({ token }) {
         <div class="summary-row"><span>Phí vận chuyển</span><span>${shipping ? money(shipping) : 'Miễn phí'}</span></div>
         <div class="ship-progress"><span style="width:${progress}%"></span></div>
         <p class="hint">${shipping ? `Mua thêm ${money(FREE_SHIP_FROM - goods)} để được miễn phí vận chuyển.` : 'Đơn hàng được miễn phí vận chuyển.'}</p>
-        <div class="summary-row summary-total"><span>Tổng thanh toán</span><strong>${money(goods + shipping)}</strong></div>
+        <div class="summary-row summary-total"><span>Tổng thanh toán</span><strong>${breakable(money(goods + shipping))}</strong></div>
         <button class="btn btn--solid btn--block" data-action="place-order" style="margin-top: 24px">Đặt hàng</button>
         <p style="margin-top: 18px"><a class="text-btn" href="#/cart">Quay lại giỏ hàng</a></p>
       </aside>
@@ -2688,7 +2699,7 @@ const ACCOUNT_TABS = {
                   <img src="${esc(imgSrc(p.image_url))}" alt="" loading="lazy">
                   <div><a class="name" href="#/product/${p.id}">${esc(p.name)}</a><small>${esc(p.category_name || '')} · Đăng ngày ${formatDate(p.created_at)}</small></div>
                   <div>${money(p.price)}${p.original_price > p.price ? `<small><s>${money(p.original_price)}</s></small>` : ''}</div>
-                  <div><small>Tồn kho</small>${p.stock}</div>
+                  <div><small>Tồn kho</small>${num(p.stock)}</div>
                   <div><small>Đã bán</small>${p.sold_count}</div>
                   <div class="mine-actions">
                     <a class="text-btn" href="#/sell/${p.id}">Sửa</a>
@@ -2716,7 +2727,7 @@ const ACCOUNT_TABS = {
     panel.innerHTML = `
       ${head}
       <div class="stat-grid">
-        ${statCard('Đơn hàng', orders)}${statCard('Sản phẩm đã bán', itemsSold)}${statCard('Doanh thu', money(revenue))}
+        ${statCard('Đơn hàng', num(orders))}${statCard('Sản phẩm đã bán', num(itemsSold))}${statCard('Doanh thu', money(revenue))}
       </div>
       ${
         res.data.length
@@ -2767,8 +2778,8 @@ async function renderRevenue({ token, query, admin }) {
           <td><div class="cell-product"><img src="${esc(imgSrc(p.image_url))}" alt="" loading="lazy"><span><a href="#/product/${p.id}">${esc(p.name)}</a><small>${esc(p.category_name || '')}</small></span></div></td>
           ${admin ? `<td>${p.seller_username ? esc(p.seller_username) : '<span class="muted">AuraMall</span>'}</td>` : ''}
           <td class="num">${money(p.price)}</td>
-          <td class="${p.stock <= 0 ? 'is-danger' : ''}">${p.stock}</td>
-          <td class="num">${p.units_sold}<small>${p.orders} đơn</small></td>
+          <td class="${p.stock <= 0 ? 'is-danger' : ''}">${num(p.stock)}</td>
+          <td class="num">${num(p.units_sold)}<small>${num(p.orders)} đơn</small></td>
           <td class="num"><strong>${money(p.revenue)}</strong>${p.completed_revenue ? `<small>Hoàn thành ${money(p.completed_revenue)}</small>` : ''}</td>
           <td><div class="share"><span class="share-bar"><span style="width:${share.toFixed(1)}%"></span></span><small>${share.toFixed(share > 0 && share < 1 ? 1 : 0)}%</small></div></td>
         </tr>`;
@@ -2778,13 +2789,13 @@ async function renderRevenue({ token, query, admin }) {
     ${head}
     <div class="admin-toolbar">
       ${filterChips('days', days, REVENUE_RANGES)}
-      <span class="result-count">${s.productsWithSales}/${s.products} sản phẩm có lượt bán</span>
+      <span class="result-count">${num(s.productsWithSales)}/${num(s.products)} sản phẩm có lượt bán</span>
     </div>
     <div class="stat-grid">
-      ${statCard('Doanh thu', money(s.revenue), `${s.orders} đơn hàng${s.cancelledOrders ? ` · ${s.cancelledOrders} đơn đã hủy` : ''}`)}
+      ${statCard('Doanh thu', money(s.revenue), `${num(s.orders)} đơn hàng${s.cancelledOrders ? ` · ${num(s.cancelledOrders)} đơn đã hủy` : ''}`)}
       ${statCard('Đã hoàn thành', money(s.completedRevenue), 'Đơn đã giao thành công')}
       ${statCard('Đang xử lý', money(s.pendingRevenue), 'Chờ xác nhận, đã xác nhận, đang giao')}
-      ${statCard('Sản phẩm đã bán', s.unitsSold, 'Tính trên đơn hàng thực tế')}
+      ${statCard('Sản phẩm đã bán', num(s.unitsSold), 'Tính trên đơn hàng thực tế')}
     </div>
     ${
       res.data.length
@@ -2802,7 +2813,9 @@ async function renderRevenue({ token, query, admin }) {
 }
 
 function statCard(label, value, note = '') {
-  return `<div class="stat"><span class="label">${esc(label)}</span><strong>${esc(String(value))}</strong>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  // --len: số ký tự để CSS tự giảm cỡ chữ khi con số dài (xem .stat strong)
+  const text = String(value);
+  return `<div class="stat"><span class="label">${esc(label)}</span><strong style="--len:${text.length}">${breakable(esc(text))}</strong>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
 }
 
 function statusTag(status) {
@@ -2850,8 +2863,8 @@ function orderHtml(o, i) {
             (it) => `
             <div class="order-item">
               <img src="${esc(imgSrc(it.image))}" alt="" loading="lazy">
-              <div><strong>${it.productId ? `<a href="#/product/${it.productId}">${esc(it.name)}</a>` : esc(it.name)}</strong><span>${money(it.unitPrice)} × ${it.quantity}</span></div>
-              <span>${money(Number(it.unitPrice) * Number(it.quantity))}</span>
+              <div><strong>${it.productId ? `<a href="#/product/${it.productId}">${esc(it.name)}</a>` : esc(it.name)}</strong><span>${breakable(money(it.unitPrice))}&nbsp;× ${it.quantity}</span></div>
+              <span>${breakable(money(Number(it.unitPrice) * Number(it.quantity)))}</span>
             </div>`
           )
           .join('')}
@@ -3462,16 +3475,16 @@ const ADMIN_TABS = {
       ${head}
       <div class="stat-grid">
         ${statCard('Doanh thu', money(s.revenue))}
-        ${statCard('Đơn hàng', s.orders.total, `${s.orders.byStatus.CREATED} đơn chờ xác nhận`)}
-        ${statCard('Sản phẩm', s.products.total, `${s.products.outOfStock} sản phẩm hết hàng`)}
-        ${statCard('Người dùng', s.users.total, `${s.users.admin} quản trị · ${s.users.seller} người bán · ${s.users.user} người mua`)}
+        ${statCard('Đơn hàng', num(s.orders.total), `${num(s.orders.byStatus.CREATED)} đơn chờ xác nhận`)}
+        ${statCard('Sản phẩm', num(s.products.total), `${num(s.products.outOfStock)} sản phẩm hết hàng`)}
+        ${statCard('Người dùng', num(s.users.total), `${num(s.users.admin)} quản trị · ${num(s.users.seller)} người bán · ${num(s.users.user)} người mua`)}
       </div>
       <h3 class="sub-title">Đơn hàng theo trạng thái</h3>
       <div class="status-list">
         ${Object.entries(s.orders.byStatus)
           .map(
             ([status, count]) =>
-              `<a class="status-item" href="#/admin/orders?status=${status}">${statusTag(status)}<strong>${count}</strong></a>`
+              `<a class="status-item" href="#/admin/orders?status=${status}">${statusTag(status)}<strong>${num(count)}</strong></a>`
           )
           .join('')}
       </div>
@@ -3539,7 +3552,7 @@ const ADMIN_TABS = {
     if (stale(token)) return;
     remember(res.data);
     panel.innerHTML = `
-      ${panelHead('Quản trị', 'Sản phẩm', `${res.pagination.totalItems} sản phẩm trên sàn, mới nhất trước.`, action)}
+      ${panelHead('Quản trị', 'Sản phẩm', `${num(res.pagination.totalItems)} sản phẩm trên sàn, mới nhất trước.`, action)}
       <div class="table-wrap"><table class="table">
         <thead><tr><th>Sản phẩm</th><th>Người bán</th><th>Giá bán</th><th>Tồn kho</th><th>Đã bán</th><th></th></tr></thead>
         <tbody>${res.data
@@ -3549,7 +3562,7 @@ const ADMIN_TABS = {
               <td><div class="cell-product"><img src="${esc(imgSrc(p.image_url))}" alt="" loading="lazy"><span><a href="#/product/${p.id}">${esc(p.name)}</a><small>${esc(p.category_name || '')}</small></span></div></td>
               <td>${p.seller_username ? esc(p.seller_username) : '<span class="muted">AuraMall</span>'}</td>
               <td>${money(p.price)}</td>
-              <td class="${p.stock <= 0 ? 'is-danger' : ''}">${p.stock}</td>
+              <td class="${p.stock <= 0 ? 'is-danger' : ''}">${num(p.stock)}</td>
               <td>${p.sold_count}</td>
               <td><div class="mine-actions">
                 <a class="text-btn" href="#/sell/${p.id}">Sửa</a>
@@ -3580,7 +3593,7 @@ const ADMIN_TABS = {
       ${head}
       <div class="admin-toolbar">
         ${filterChips('status', status, [['', 'Tất cả'], ...Object.entries(ORDER_STATUS)])}
-        <span class="result-count">${res.pagination.totalItems} đơn hàng</span>
+        <span class="result-count">${num(res.pagination.totalItems)} đơn hàng</span>
       </div>
       ${adminOrderTable(res.data)}
       ${paginationHtml(res.pagination)}`;

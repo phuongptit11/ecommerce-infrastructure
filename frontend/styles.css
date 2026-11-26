@@ -3407,6 +3407,21 @@ select.input {
 .co-item b {
   font-family: var(--font-display);
   font-weight: 500;
+  text-align: right;
+}
+
+/* Điện thoại: thành tiền xuống dưới tên sản phẩm để tên không bị ép còn vài chữ mỗi dòng */
+@media (max-width: 600px) {
+  .co-item {
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: start;
+    row-gap: 6px;
+  }
+
+  .co-item b {
+    grid-column: 2;
+    text-align: left;
+  }
 }
 
 .pay-opt {
@@ -3461,12 +3476,20 @@ select.input {
   text-transform: uppercase;
 }
 
+/* Số tiền dài không vừa một dòng thì xuống dòng dưới nhãn, căn phải */
 .summary-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px 16px;
   padding: 9px 0;
   font-size: 14px;
+}
+
+.summary-row > :last-child {
+  margin-left: auto;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .summary-total {
@@ -4036,6 +4059,24 @@ select.input {
   color: var(--muted);
 }
 
+.order-item > span {
+  text-align: right;
+}
+
+/* Điện thoại: thành tiền xuống dưới tên sản phẩm (giống trang thanh toán) */
+@media (max-width: 600px) {
+  .order-item {
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: start;
+    row-gap: 6px;
+  }
+
+  .order-item > span {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
 .order-foot {
   border-top: 1px solid var(--line-soft);
   color: var(--muted);
@@ -4114,25 +4155,33 @@ select.input {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 16px;
   margin-bottom: 36px;
 }
 
 .stat {
   display: grid;
+  align-content: start;
   gap: 6px;
+  min-width: 0;
   padding: 22px 22px 20px;
   background: var(--mist);
   border-top: 2px solid var(--gold);
   animation: fadeUp 0.5s var(--ease-out) both;
+  /* Cỡ chữ số liệu co theo bề rộng thẻ (đơn vị cqi) */
+  container-type: inline-size;
 }
 
+/* Số ngắn giữ cỡ 26px; số dài (doanh thu hàng nghìn tỷ) thu nhỏ vừa bề rộng thẻ:
+   mỗi ký tự của font Montserrat rộng ~0,52em, lấy 0,56 cho dư; nhỏ nhất 18px,
+   vẫn không vừa thì xuống dòng tại dấu chấm phân cách (<wbr>) */
 .stat strong {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: clamp(18px, calc(100cqi / (var(--len, 10) * 0.56)), 26px);
   font-weight: 400;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .stat small {
@@ -4159,20 +4208,27 @@ select.input {
 
 .status-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   gap: 1px;
   background: var(--line-soft);
   border: 1px solid var(--line-soft);
 }
 
+/* Ô hẹp mà số đếm lớn: số xuống dòng dưới nhãn, căn phải; nhãn trạng thái không bị bẻ từng chữ */
 .status-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
+  min-width: 0;
   padding: 16px 18px;
   background: #fff;
   transition: background 0.2s;
+}
+
+.status-item .status {
+  white-space: nowrap;
 }
 
 .status-item:hover {
@@ -4180,9 +4236,11 @@ select.input {
 }
 
 .status-item strong {
+  margin-left: auto;
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .admin-toolbar {
