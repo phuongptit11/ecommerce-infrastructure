@@ -2,8 +2,16 @@
 
 set -e
 
-# 1. Nạp biến môi trường từ file .env (nếu có)
-[ -f .env ] && export $(grep -v '^#' .env | xargs)
+# 1. Nạp biến DB_* từ file .env (nếu có)
+#    Chỉ đọc 3 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
+#    làm lệnh export $(... | xargs) cũ báo lỗi và dừng script.
+if [ -f .env ]; then
+    for v in DB_NAME DB_USER DB_PASSWORD; do
+        val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r')
+        val=${val#\"}; val=${val%\"}
+        [ -n "$val" ] && export "$v=$val"
+    done
+fi
 
 # 2. Cấu hình thông số với giá trị mặc định dự phòng
 CONTAINER_NAME="ecommerce_database"

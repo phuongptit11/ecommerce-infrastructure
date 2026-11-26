@@ -9,7 +9,15 @@
 set -e
 
 # 1. Nạp biến môi trường từ file .env (nếu có)
-[ -f .env ] && export $(grep -v '^#' .env | xargs)
+#    Chỉ đọc 2 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
+#    làm lệnh export $(... | xargs) cũ báo lỗi và dừng script.
+if [ -f .env ]; then
+    for v in RENDER_DB_URL DATABASE_URL; do
+        val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r')
+        val=${val#\"}; val=${val%\"}
+        [ -n "$val" ] && export "$v=$val"
+    done
+fi
 
 BACKUP_FILE="$1"
 CLOUD_DB_URL="${2:-${RENDER_DB_URL:-$DATABASE_URL}}"
