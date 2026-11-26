@@ -99,7 +99,9 @@ foreach ($Script in $Scripts) {
     $BaseName = [System.IO.Path]::GetFileNameWithoutExtension($Script)
     $OutputFile = "$ResultDir/ket-qua-$BaseName.txt"
     Write-Host ">>> Dang chay kich ban: $Script..." -ForegroundColor Cyan
-    k6 run --no-color -e BASE_URL=https://duytu205.id.vn "loadtest/$Script" | Tee-Object -FilePath $OutputFile
+    # Tee-Object -FilePath của PowerShell 5.1 ghi UTF-16 (GitHub coi là file nhị phân), nên ghi lại bằng UTF-8
+    k6 run --no-color -e BASE_URL=https://duytu205.id.vn "loadtest/$Script" | Tee-Object -Variable K6Log
+    $K6Log | Out-File -FilePath $OutputFile -Encoding utf8
     Write-Host ">>> Da luu tai: $OutputFile. Nghi 15 giay de server hoi phuc..." -ForegroundColor Green
     Start-Sleep -Seconds 15
 }
