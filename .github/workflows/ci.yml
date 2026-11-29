@@ -1,0 +1,89 @@
+# CI của AuraMall: chạy mỗi lần push lên bất kỳ nhánh nào và khi mở pull request vào main.
+#   1. api-test:     test API (node:test) với PostgreSQL 15 thật; kiểm tra cú pháp frontend và script shell
+#   2. docker-smoke: build image, dựng đủ 3 tầng Nginx -> 3 bản sao backend -> PostgreSQL bằng docker compose,
+#                    rồi gọi thử qua Nginx như người dùng thật (scripts/smoke-test.sh)
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Push liên tiếp lên cùng nhánh thì hủy lần chạy cũ, chỉ giữ lần mới nhất
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-test:
+    name: Test API (Node 22 + PostgreSQL 15)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: ecommerce_test
+          POSTGRES_USER: ecommerce_user
+          POSTGRES_PASSWORD: ecommerce_secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ecommerce_user -d ecommerce_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Cài thư viện
+        run: npm ci
+
+      - name: Kiểm tra cú pháp frontend và script shell
+        run: |
+          node --check ../frontend/app.js
+          for f in ../scripts/*.sh; do bash -n "$f"; done
+
+      - name: Chạy test API
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://ecommerce_user:ecommerce_secret@localhost:5432/ecommerce_test
+
+  docker-smoke:
+    name: Dựng 3 tầng bằng Docker Compose
+    needs: api-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Kiểm tra docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Build image, khởi động Nginx + 3 bản sao backend + PostgreSQL
+        run: docker compose up -d --build --scale backend=3 --wait --wait-timeout 180
+
+      - name: Gọi thử qua Nginx
+        run: bash scripts/smoke-test.sh http://localhost 3
+
+      - name: In log khi lỗi
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Dọn dẹp
+        if: always()
+        run: docker compose down -v

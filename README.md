@@ -1,6 +1,8 @@
 # HỆ THỐNG HẠ TẦNG THƯƠNG MẠI ĐIỆN TỬ AURAMALL
 ## ĐỀ TÀI 07: THIẾT KẾ & TRIỂN KHAI HẠ TẦNG CNTT CHO HỆ THỐNG TMĐT
 
+[![CI](https://github.com/phuongptit11/ecommerce-infrastructure/actions/workflows/ci.yml/badge.svg)](https://github.com/phuongptit11/ecommerce-infrastructure/actions/workflows/ci.yml)
+
 ### DANH SÁCH THÀNH VIÊN NHÓM THỰC HIỆN
 
 | STT | Họ và tên | Mã sinh viên | Vai trò |
@@ -393,3 +395,35 @@ SELECT id, user_id, total_amount, status FROM orders ORDER BY id DESC LIMIT 5;
 * **Thư mục Postman Collection:** [postman/](postman/)
 * **Kịch bản Sao lưu & Phục hồi CSDL:** `bash scripts/backup.sh` và `bash scripts/restore.sh <file_backup>`
 * **Bản quyền hình ảnh sản phẩm:** [frontend/images/products/CREDITS.md](frontend/images/products/CREDITS.md)
+
+---
+
+## 10. KIỂM THỬ TỰ ĐỘNG VÀ CI (GITHUB ACTIONS)
+
+Mỗi lần push hoặc mở pull request vào `main`, GitHub Actions chạy [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 2 job:
+
+| Job | Nội dung |
+| :--- | :--- |
+| **Test API** | Chạy 25 test trong [backend/test/api.test.js](backend/test/api.test.js) với PostgreSQL 15 thật: đăng ký/đăng nhập, chặn JWT giả hoặc hết hạn, phân quyền 3 vai trò, lọc và phân trang sản phẩm, đặt hàng trừ kho, hoàn tác transaction khi một sản phẩm trong đơn hết hàng, 20 đơn đặt cùng lúc không bán vượt tồn kho, admin hủy đơn thì hoàn kho. Kiểm tra thêm cú pháp `frontend/app.js` và các script `.sh`. |
+| **Docker Compose** | Build image, dựng Nginx + 3 bản sao backend + PostgreSQL như khi chạy thật, rồi chạy [scripts/smoke-test.sh](scripts/smoke-test.sh): gọi API qua Nginx, đăng nhập tài khoản mẫu, kiểm tra header bảo mật và việc Nginx chia tải cho đủ 3 bản sao. |
+
+### Chạy test trên máy
+
+Cần Docker và Node.js 20 trở lên:
+
+```bash
+cd backend
+npm ci
+npm run test:db       # tạo PostgreSQL tạm trong Docker ở cổng 55432 (CSDL ecommerce_test)
+npm test
+npm run test:db:stop  # dừng và xóa PostgreSQL tạm
+```
+
+> Bộ test xóa sạch rồi nạp lại `schema.sql` + `seed.sql` vào CSDL test, nên chỉ chạy khi tên CSDL trong `TEST_DATABASE_URL` có chữ `test`. Không trỏ biến này vào CSDL thật.
+
+Kiểm tra nhanh hệ thống 3 tầng đang chạy bằng Docker Compose:
+
+```bash
+docker compose up -d --build --scale backend=3 --wait
+bash scripts/smoke-test.sh http://localhost 3
+```
