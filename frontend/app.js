@@ -14,7 +14,8 @@
 // 1. CẤU HÌNH & TRẠNG THÁI
 // ==========================================
 const STORAGE = {
-  token: 'auramall_token', // giữ tên khóa cũ để không mất phiên đăng nhập/giỏ hàng của bản trước
+  token: 'auramall_token', // giữ tên khóa cũ để không mất phiên đăng nhập của bản trước
+  // Giỏ hàng lưu riêng từng tài khoản: auramall_cart:u5, khách chưa đăng nhập: auramall_cart:guest
   cart: 'auramall_cart',
   selected: 'auramall_cart_selected',
 };
@@ -25,6 +26,12 @@ const SHIPPING_FEE = 30000;
 const HERO_IDS = [21, 3, 14, 8]; // sản phẩm trình diễn trên banner trang chủ
 const HERO_DURATION = 6500;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Ảnh sản phẩm (khớp giới hạn của backend)
+const MAX_PRODUCT_IMAGES = 8;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const SHRINK_MAX_SIDE = 1600; // ảnh lớn hơn được thu nhỏ trước khi gửi để tải nhanh và nhẹ CSDL
+const SHRINK_FROM_BYTES = 1.5 * 1024 * 1024;
 
 const SORTS = [
   ['popular', 'Phổ biến'],
@@ -41,12 +48,17 @@ const ORDER_STATUS = {
   CANCELLED: 'Đã hủy',
 };
 const PAYMENT_LABEL = { COD: 'Thanh toán khi nhận hàng', BANK_TRANSFER: 'Chuyển khoản ngân hàng' };
+// Phân quyền: guest (chưa đăng nhập), user (người mua), seller (người bán), admin (quản trị)
+const ROLE_LABEL = { admin: 'Quản trị viên', seller: 'Người bán', user: 'Người mua' };
+const SELLER_ROLES = ['seller', 'admin']; // trang đăng/sửa sản phẩm (quản trị sửa được mọi sản phẩm)
+const BUYER_ROLES = ['guest', 'user']; // giỏ hàng; đặt hàng thì phải đăng nhập tài khoản người mua
 
 const state = {
   token: storageGet(localStorage, STORAGE.token),
   user: null,
-  cart: loadCart(),
-  selected: new Set(loadSelected()),
+  cartOwner: null, // 'guest' hoặc 'u<id>': giỏ hàng đang dùng là của ai
+  cart: [],
+  selected: new Set(),
   categories: [],
   products: null, // tối đa 100 sản phẩm phổ biến, dùng cho trang chủ & mega menu
   index: new Map(), // productId -> product: tra cứu nhanh cho nút "Thêm vào giỏ"
@@ -63,6 +75,7 @@ const state = {
   megaCat: null,
   searchTicket: 0,
   pendingAvatar: null,
+  sell: null, // form đăng bán: { images: [url], uploading: số ảnh đang tải lên }
   modalOnClose: null,
 };
 
@@ -102,8 +115,23 @@ function readJson(area, key, fallback) {
   }
 }
 
-function loadCart() {
-  const raw = readJson(localStorage, STORAGE.cart, []);
+// Mã người dùng đọc từ phần payload của JWT (chỉ để chọn giỏ hàng, quyền vẫn do backend kiểm tra)
+function tokenUserId(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return Number.isInteger(payload.userId) ? payload.userId : null;
+  } catch {
+    return null;
+  }
+}
+
+function cartOwnerOf(token) {
+  const id = token ? tokenUserId(token) : null;
+  return id ? `u${id}` : 'guest';
+}
+
+function loadCart(owner) {
+  const raw = readJson(localStorage, `${STORAGE.cart}:${owner}`, []);
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((it) => it && Number.isInteger(it.productId) && it.product && Number(it.quantity) > 0)
@@ -120,9 +148,41 @@ function loadCart() {
     }));
 }
 
-function loadSelected() {
-  const raw = readJson(sessionStorage, STORAGE.selected, []);
+function loadSelected(owner) {
+  const raw = readJson(sessionStorage, `${STORAGE.selected}:${owner}`, []);
   return Array.isArray(raw) ? raw.filter(Number.isInteger) : [];
+}
+
+// Bản cũ lưu một giỏ chung cho mọi tài khoản (tạo tài khoản mới vẫn thấy giỏ của người trước).
+// Chuyển giỏ cũ cho tài khoản đang đăng nhập (hoặc khách) rồi xóa khóa chung.
+function migrateSharedCart() {
+  const legacy = storageGet(localStorage, STORAGE.cart);
+  if (legacy === null) return;
+  const owner = cartOwnerOf(state.token);
+  if (!loadCart(owner).length) storageSet(localStorage, `${STORAGE.cart}:${owner}`, legacy);
+  storageRemove(localStorage, STORAGE.cart);
+  storageRemove(sessionStorage, STORAGE.selected);
+}
+
+// Nạp giỏ hàng của tài khoản mới khi đăng nhập / đăng ký / đăng xuất.
+// Khách thêm hàng rồi mới đăng nhập tài khoản người mua: gộp giỏ tạm của khách vào giỏ tài khoản.
+function switchCart(owner, role) {
+  if (owner === state.cartOwner) return;
+  const guestItems = state.cartOwner === 'guest' ? state.cart : [];
+  state.cartOwner = owner;
+  state.cart = loadCart(owner);
+  state.selected = new Set(loadSelected(owner));
+  if (owner !== 'guest' && role === 'user' && guestItems.length) {
+    for (const item of guestItems) {
+      const mine = state.cart.find((it) => it.productId === item.productId);
+      if (mine) mine.quantity = Math.min(mine.quantity + item.quantity, MAX_ORDER_QTY);
+      else state.cart.push(item);
+      state.selected.add(item.productId);
+    }
+    storageRemove(localStorage, `${STORAGE.cart}:guest`);
+    storageRemove(sessionStorage, `${STORAGE.selected}:guest`);
+  }
+  saveCart();
 }
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -187,7 +247,7 @@ const PLACEHOLDER = svgData(
 
 function imgSrc(url) {
   const value = typeof url === 'string' ? url.trim() : '';
-  return /^(https?:\/\/|\/images\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(value) ? value : PLACEHOLDER;
+  return /^(https?:\/\/|\/images\/|\/api\/uploads\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(value) ? value : PLACEHOLDER;
 }
 
 function avatarSrc(user) {
@@ -206,7 +266,7 @@ function remember(products) {
 }
 
 function isValidImageUrl(url) {
-  return /^https?:\/\/[^\s"'<>]+$/i.test(url) || /^\/images\/[\w./-]+$/.test(url);
+  return /^https?:\/\/[^\s"'<>]+$/i.test(url) || /^\/images\/[\w./-]+$/.test(url) || /^\/api\/uploads\/[a-f0-9]{32}$/.test(url);
 }
 
 function setBusy(button, busy, text) {
@@ -231,14 +291,16 @@ class ApiError extends Error {
   }
 }
 
+// body là đối tượng thì gửi JSON; là Blob/File (ảnh tải lên) thì gửi nguyên nội dung file
 async function api(path, { method = 'GET', body } = {}) {
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isFile = body instanceof Blob;
+  if (body !== undefined) headers['Content-Type'] = isFile ? body.type || 'application/octet-stream' : 'application/json';
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
 
   let res;
   try {
-    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(path, { method, headers, body: body === undefined || isFile ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError('Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.', 0);
   }
@@ -285,6 +347,7 @@ function setSession(token, user = null) {
   state.user = user;
   if (token) storageSet(localStorage, STORAGE.token, token);
   else storageRemove(localStorage, STORAGE.token);
+  switchCart(cartOwnerOf(token), user?.role);
   renderAccountMenu();
 }
 
@@ -314,6 +377,18 @@ function logout() {
   if (currentRouteNeedsAuth()) redirect('/');
 }
 
+// 'pending': có token nhưng chưa tải xong hồ sơ, ẩn mọi liên kết theo quyền cho tới khi biết vai trò
+function currentRole() {
+  if (!state.token) return 'guest';
+  return state.user?.role || 'pending';
+}
+
+const can = (...roles) => roles.includes(currentRole());
+
+function roleBadge(role) {
+  return ROLE_LABEL[role] ? `<span class="role-badge role-badge--${role}">${ROLE_LABEL[role]}</span>` : '';
+}
+
 function renderAccountMenu() {
   const menu = $('#accountMenu');
   const trigger = $('#accountTrigger');
@@ -322,11 +397,14 @@ function renderAccountMenu() {
   if (logged) {
     trigger.href = '#/account/profile';
     trigger.innerHTML = `<img class="avatar-mini" src="${esc(avatarSrc(state.user))}" alt=""><span class="account-name">${esc(state.user.username)}</span>`;
-    $('#accountDropdownHead').innerHTML = `<strong>${esc(state.user.username)}</strong><span>${esc(state.user.email || '')}</span>`;
+    $('#accountDropdownHead').innerHTML = `<strong>${esc(state.user.username)}</strong><span>${esc(state.user.email || '')}</span>${roleBadge(state.user.role)}`;
   } else {
     trigger.href = '#/login';
     trigger.innerHTML = `${icon('user')}<span class="account-name">Đăng nhập</span>`;
   }
+  // Liên kết theo quyền trong header, menu di động, footer: data-roles="seller admin"
+  const role = currentRole();
+  $$('[data-roles]').forEach((el) => (el.hidden = !el.dataset.roles.split(' ').includes(role)));
 }
 
 // ==========================================
@@ -518,16 +596,23 @@ function scrollToEl(el, offset = 24) {
 // ==========================================
 // 7. ĐỊNH TUYẾN (HASH ROUTER)
 // ==========================================
+// auth: phải đăng nhập; roles: chỉ các vai trò được liệt kê
+// Phân quyền: người mua mua hàng; người bán chỉ đăng bán + xem doanh thu/đơn của shop; quản trị xem toàn bộ
 const ROUTES = [
   { re: /^\/$/, view: 'home' },
   { re: /^\/products$/, view: 'catalog' },
-  { re: /^\/product\/(\d+)$/, view: 'product' },
-  { re: /^\/cart$/, view: 'cart' },
-  { re: /^\/checkout$/, view: 'checkout', auth: true },
+  { re: /^\/product\/(\d+)$/, view: 'product', auth: true },
+  { re: /^\/cart$/, view: 'cart', roles: BUYER_ROLES },
+  { re: /^\/checkout$/, view: 'checkout', auth: true, roles: ['user'] },
   { re: /^\/login$/, view: 'login', group: 'auth' },
   { re: /^\/register$/, view: 'register', group: 'auth' },
-  { re: /^\/account(?:\/(profile|addresses|orders|products))?$/, view: 'account', auth: true },
-  { re: /^\/sell(?:\/(\d+))?$/, view: 'sell', auth: true },
+  { re: /^\/forgot-password$/, view: 'forgotPassword', group: 'auth' },
+  { re: /^\/reset-password$/, view: 'resetPassword', group: 'auth' },
+  { re: /^\/account(?:\/(profile|password))?$/, view: 'account', auth: true },
+  { re: /^\/account\/(addresses|orders)$/, view: 'account', auth: true, roles: ['user'] },
+  { re: /^\/account\/(products|revenue|sales)$/, view: 'account', auth: true, roles: ['seller'] },
+  { re: /^\/sell(?:\/(\d+))?$/, view: 'sell', auth: true, roles: SELLER_ROLES },
+  { re: /^\/admin(?:\/(overview|users|products|revenue|orders))?$/, view: 'admin', auth: true, roles: ['admin'] },
 ];
 
 function parseHash() {
@@ -561,12 +646,17 @@ function redirect(path) {
 
 async function router() {
   const { path, query, full } = parseHash();
-  const route = matchRoute(path);
+  let route = matchRoute(path);
 
+  if (route.roles && state.token && !state.user) await loadMe();
   if (route.auth && !state.token) {
-    toast('Vui lòng đăng nhập để tiếp tục.', 'error');
+    toast(route.view === 'product' ? 'Vui lòng đăng nhập để xem chi tiết sản phẩm.' : 'Vui lòng đăng nhập để tiếp tục.', 'error');
     redirect(`/login?redirect=${encodeURIComponent(full)}`);
     return;
+  }
+  // Đã đăng nhập nhưng không đủ quyền: hiện trang thông báo thay cho trang được yêu cầu
+  if (route.roles && !route.roles.includes(currentRole())) {
+    route = { view: 'forbidden', group: 'forbidden', params: route.roles };
   }
 
   const token = ++state.routeToken;
@@ -620,6 +710,7 @@ function updateNavActive() {
     flash: onCatalog && query.get('flashSale') === '1',
     newest: onCatalog && query.get('sort') === 'newest',
     sell: path.startsWith('/sell'),
+    admin: path.startsWith('/admin'),
   };
   $$('.nav-link[data-nav]').forEach((link) => link.classList.toggle('is-active', Boolean(active[link.dataset.nav])));
 }
@@ -791,7 +882,7 @@ function productCard(p, { dark = false, i = 0, quick = true, sold = false, revea
       <div class="card-visual">
         ${link ? `<a class="card-media" href="${url}" tabindex="-1">${media}</a>` : `<div class="card-media">${media}</div>`}
         ${
-          quick && !out
+          quick && !out && canBuy()
             ? `<button class="btn btn--solid btn--sm card-quick" data-action="quick-add" data-id="${p.id}">${icon('bag', 'icon-sm')}Thêm vào giỏ</button>`
             : ''
         }
@@ -868,6 +959,33 @@ function renderNotFound(message = 'Trang bạn tìm không tồn tại hoặc đ
   )}</section>`;
 }
 
+// Thông báo theo trang được yêu cầu và vai trò hiện tại, kèm lối đi tới trang phù hợp với vai trò đó
+function renderForbidden(roles) {
+  const role = currentRole();
+  let message = 'Trang này chỉ dành cho quản trị viên hệ thống.';
+  let action = '<a class="btn btn--solid" href="#/">Về trang chủ</a>';
+  if (roles.includes('user')) {
+    // Giỏ hàng, thanh toán, đơn mua, sổ địa chỉ
+    if (role === 'seller') {
+      message = 'Tài khoản người bán không mua hàng. Hãy dùng một tài khoản người mua để mua sắm.';
+      action = '<a class="btn btn--solid" href="#/account/revenue">Xem doanh thu của shop</a>';
+    } else if (role === 'admin') {
+      message = 'Tài khoản quản trị không mua hàng. Đơn hàng của mọi khách xem tại trang Quản trị.';
+      action = '<a class="btn btn--solid" href="#/admin/orders">Xem mọi đơn hàng</a>';
+    } else {
+      message = 'Trang này dành cho tài khoản người mua.';
+    }
+  } else if (roles.includes('seller')) {
+    if (role === 'admin') {
+      message = 'Quản trị viên xem sản phẩm, doanh thu và đơn hàng của mọi người bán tại trang Quản trị.';
+      action = '<a class="btn btn--solid" href="#/admin/revenue">Xem doanh thu toàn sàn</a>';
+    } else {
+      message = `Trang này dành cho tài khoản người bán. Tài khoản của bạn đang là ${ROLE_LABEL[role] || 'khách'}, hãy liên hệ quản trị viên để được nâng cấp quyền người bán.`;
+    }
+  }
+  $('#view').innerHTML = `<section class="container">${emptyState('lock', 'Không có quyền truy cập', message, action)}</section>`;
+}
+
 function renderError(err) {
   $('#view').innerHTML = `<section class="container">${emptyState(
     'close',
@@ -881,13 +999,23 @@ function renderError(err) {
 // 10. GIỎ HÀNG (lưu ở trình duyệt như bản của nhóm)
 // ==========================================
 function saveCart() {
+  const owner = state.cartOwner || 'guest';
   storageSet(
     localStorage,
-    STORAGE.cart,
+    `${STORAGE.cart}:${owner}`,
     JSON.stringify(state.cart.map(({ productId, product, quantity }) => ({ productId, product, quantity })))
   );
-  storageSet(sessionStorage, STORAGE.selected, JSON.stringify([...state.selected]));
+  storageSet(sessionStorage, `${STORAGE.selected}:${owner}`, JSON.stringify([...state.selected]));
   updateCartBadge();
+}
+
+// Giỏ hàng chỉ dành cho khách và người mua; người bán, quản trị không mua hàng
+const canBuy = () => can(...BUYER_ROLES);
+
+function blockNonBuyer() {
+  if (canBuy()) return false;
+  toast('Tài khoản người bán / quản trị không mua hàng. Hãy dùng tài khoản người mua.', 'error');
+  return true;
 }
 
 const cartCount = () => state.cart.reduce((sum, it) => sum + it.quantity, 0);
@@ -934,6 +1062,7 @@ function renderCartPopover() {
 }
 
 function addToCart(p, qty, { fromEl = null, silent = false } = {}) {
+  if (blockNonBuyer()) return false;
   if (!p || p.stock <= 0) {
     toast('Rất tiếc, sản phẩm đã hết hàng.', 'error');
     return false;
@@ -962,6 +1091,7 @@ function addToCart(p, qty, { fromEl = null, silent = false } = {}) {
 
 // "Mua ngay": thêm vào giỏ rồi chỉ chọn đúng sản phẩm này để thanh toán
 function buyNow(p, qty) {
+  if (blockNonBuyer()) return;
   if (!p || p.stock <= 0) {
     toast('Rất tiếc, sản phẩm đã hết hàng.', 'error');
     return;
@@ -1073,7 +1203,7 @@ function heroHtml(items) {
               <p class="hero-price" style="--i:3">Giá từ<strong>${money(p.price)}</strong></p>
               <div class="hero-cta" style="--i:4">
                 <a class="btn btn--light" href="#/product/${p.id}">Khám phá</a>
-                ${p.stock > 0 ? `<button class="btn btn--gold" data-action="buy-now" data-id="${p.id}">Mua ngay</button>` : ''}
+                ${p.stock > 0 && canBuy() ? `<button class="btn btn--gold" data-action="buy-now" data-id="${p.id}">Mua ngay</button>` : ''}
               </div>
             </div>
           </div>`
@@ -1271,16 +1401,23 @@ function editorialHtml() {
     </section>`;
 }
 
+// Người bán/admin: vào kênh người bán; khách: mời đăng ký tài khoản người bán; người mua: ẩn (cần admin nâng quyền)
 function ctaHtml() {
+  if (currentRole() === 'user') return '';
+  const seller = can(...SELLER_ROLES);
   return `
     <section class="cta-band">
       <div class="container cta-inner reveal">
         <div>
           <p class="eyebrow">Kênh người bán</p>
           <h2>Bán hàng cùng AuraMall</h2>
-          <p>Đăng bán sản phẩm chỉ trong vài bước: thêm ảnh, đặt giá, quản lý tồn kho và theo dõi lượt bán.</p>
+          <p>Đăng bán sản phẩm chỉ trong vài bước: thêm ảnh, đặt giá, quản lý tồn kho và theo dõi đơn hàng của shop.</p>
         </div>
-        <a class="btn btn--light" href="#/sell">Đăng bán sản phẩm ${icon('arrow', 'icon-sm')}</a>
+        ${
+          seller
+            ? `<a class="btn btn--light" href="#/sell">Đăng bán sản phẩm ${icon('arrow', 'icon-sm')}</a>`
+            : `<a class="btn btn--light" href="#/register?type=seller">Đăng ký người bán ${icon('arrow', 'icon-sm')}</a>`
+        }
       </div>
     </section>`;
 }
@@ -1302,7 +1439,8 @@ function readFilters(query) {
   };
 }
 
-function catalogUrl(changes) {
+// Đổi tham số lọc/phân trang trên trang hiện tại (danh sách sản phẩm, các bảng quản trị)
+function routeUrl(changes) {
   const query = new URLSearchParams(state.route.query);
   for (const [key, value] of Object.entries(changes)) {
     if (value === '' || value === null || value === undefined) query.delete(key);
@@ -1310,7 +1448,7 @@ function catalogUrl(changes) {
   }
   if (!('page' in changes)) query.delete('page'); // đổi bộ lọc thì về trang 1
   const qs = query.toString();
-  return `/products${qs ? `?${qs}` : ''}`;
+  return `${state.route.path}${qs ? `?${qs}` : ''}`;
 }
 
 async function viewCatalog({ query, token }) {
@@ -1394,10 +1532,13 @@ async function viewCatalog({ query, token }) {
       <div id="results">
         <div class="toolbar">
           <div class="tabs tabs--plain" role="tablist" aria-label="Sắp xếp">
-            ${SORTS.map(
-              ([key, label]) =>
-                `<button class="tab ${f.sort === key ? 'is-active' : ''}" data-action="set-filter" data-key="sort" data-value="${key}" role="tab">${label}</button>`
-            ).join('')}
+            ${SORTS.slice(0, 3)
+              .map(
+                ([key, label]) =>
+                  `<button class="tab ${f.sort === key ? 'is-active' : ''}" data-action="set-filter" data-key="sort" data-value="${key}" role="tab">${label}</button>`
+              )
+              .join('')}
+            ${priceSortTab(f.sort)}
           </div>
           <button class="btn btn--sm filter-toggle" data-action="filters-open">Bộ lọc</button>
         </div>
@@ -1415,6 +1556,16 @@ async function viewCatalog({ query, token }) {
         ${paginationHtml(pagination)}
       </div>
     </div>`;
+}
+
+// Một tab "Giá" thay cho hai tab tăng/giảm: bấm lần đầu sắp tăng dần, bấm tiếp để đảo chiều
+function priceSortTab(sort) {
+  const asc = sort === 'price_asc';
+  const desc = sort === 'price_desc';
+  const next = asc ? 'price_desc' : 'price_asc';
+  const label = asc ? 'Giá: thấp đến cao' : desc ? 'Giá: cao đến thấp' : 'Sắp xếp theo giá';
+  return `<button class="tab tab--price ${asc || desc ? 'is-active' : ''}" data-action="set-filter" data-key="sort" data-value="${next}"
+    role="tab" title="${label}" aria-label="${label}">Giá ${icon(asc ? 'up' : desc ? 'down' : 'sort', 'icon-xs')}</button>`;
 }
 
 function activeFilterChips(f, cat) {
@@ -1480,7 +1631,12 @@ async function viewProduct({ params: [id], token }) {
   const images = thumbs.length ? thumbs : [p.image_url];
   const out = p.stock <= 0;
   const limit = maxQty(p.stock);
-  const isOwner = state.user && p.seller_id === state.user.id;
+  const isOwner = can(...SELLER_ROLES) && p.seller_id === state.user.id;
+  const canEdit = isOwner || can('admin');
+  const buyer = canBuy();
+  const viewOnlyNote = can('admin')
+    ? 'Tài khoản quản trị chỉ xem và quản lý sản phẩm, không mua hàng.'
+    : 'Bạn đang dùng tài khoản người bán nên không mua hàng. Hãy dùng tài khoản người mua để đặt hàng.';
   state.pd = { product: p, images, index: 0, qty: 1 };
 
   $('#view').innerHTML = `
@@ -1495,7 +1651,7 @@ async function viewProduct({ params: [id], token }) {
         </div>
         <div class="subnav-buy">
           <span>${money(p.price)}</span>
-          <button class="btn btn--solid btn--sm" data-action="pd-buy" ${out ? 'disabled' : ''}>Mua ngay</button>
+          ${buyer ? `<button class="btn btn--solid btn--sm" data-action="pd-buy" ${out ? 'disabled' : ''}>Mua ngay</button>` : ''}
         </div>
       </div>
     </div>
@@ -1547,12 +1703,20 @@ async function viewProduct({ params: [id], token }) {
               <span class="stock ${out ? 'is-out' : p.stock <= 10 ? 'is-low' : ''}">${out ? 'Hết hàng' : `Còn ${p.stock} sản phẩm`}</span>
             </div>
             <div class="pd-row"><span>Người bán</span><span>${p.seller_username ? esc(p.seller_username) : 'AuraMall Official'}</span></div>
-            <div class="pd-row"><span>Số lượng</span>${out ? '<span class="muted">Tạm hết hàng</span>' : qtyControl(1, limit)}</div>
-            <div class="pd-actions">
-              <button class="btn" data-action="pd-add" ${out ? 'disabled' : ''}>${icon('bag', 'icon-sm')} Thêm vào giỏ</button>
-              <button class="btn btn--solid" data-action="pd-buy" ${out ? 'disabled' : ''}>Mua ngay</button>
-            </div>
-            ${isOwner ? `<p style="margin-top: 20px"><a class="link-arrow" href="#/sell/${p.id}">Chỉnh sửa sản phẩm của bạn ${icon('arrow')}</a></p>` : ''}
+            ${
+              buyer
+                ? `<div class="pd-row"><span>Số lượng</span>${out ? '<span class="muted">Tạm hết hàng</span>' : qtyControl(1, limit)}</div>
+                   <div class="pd-actions">
+                     <button class="btn" data-action="pd-add" ${out ? 'disabled' : ''}>${icon('bag', 'icon-sm')} Thêm vào giỏ</button>
+                     <button class="btn btn--solid" data-action="pd-buy" ${out ? 'disabled' : ''}>Mua ngay</button>
+                   </div>`
+                : `<p class="role-note">${icon('lock', 'icon-sm')}<span>${esc(viewOnlyNote)}</span></p>`
+            }
+            ${
+              canEdit
+                ? `<p style="margin-top: 20px"><a class="link-arrow" href="#/sell/${p.id}">${isOwner ? 'Chỉnh sửa sản phẩm của bạn' : 'Chỉnh sửa (quản trị)'} ${icon('arrow')}</a></p>`
+                : ''
+            }
             <div class="pd-perks">
               <div class="perk">${icon('truck')}<span>Miễn phí vận chuyển cho đơn từ ${money(FREE_SHIP_FROM)}, phí thường ${money(SHIPPING_FEE)}.</span></div>
               <div class="perk">${icon('shield')}<span>Cam kết chính hãng, thanh toán an toàn.</span></div>
@@ -1962,44 +2126,84 @@ function afterAuthPath() {
   return target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/login') ? target : '/';
 }
 
-function renderAuth(mode, { query }) {
+function renderAuth(mode, { query, token }) {
   if (state.token) {
     redirect(afterAuthPath());
     return;
   }
   const login = mode === 'login';
   const keep = query.get('redirect') ? `?redirect=${encodeURIComponent(query.get('redirect'))}` : '';
-  $('#view').innerHTML = `
+  $('#view').innerHTML = authLayout(
+    login ? 'Chào mừng trở lại' : 'Gia nhập AuraMall',
+    `<div class="tabs">
+      <a class="tab ${login ? 'is-active' : ''}" href="#/login${keep}">Đăng nhập</a>
+      <a class="tab ${login ? '' : 'is-active'}" href="#/register${keep}">Đăng ký</a>
+    </div>
+    ${login ? loginFormHtml(keep) : registerFormHtml(keep, query.get('type') === 'seller')}`
+  );
+  setupGoogleButton(mode, token);
+}
+
+// Khung chung của các trang tài khoản: ảnh + đặc quyền thành viên bên trái, form bên phải
+function authLayout(heading, formHtml) {
+  return `
     <section class="auth">
       <div class="auth-visual">
         <img src="/images/products/auraphone-pro.jpg" alt="">
         <div>
           <p class="eyebrow">Đặc quyền thành viên</p>
-          <h2>${login ? 'Chào mừng trở lại' : 'Gia nhập AuraMall'}</h2>
-          <p>Đăng nhập để lưu giỏ hàng, theo dõi đơn mua, đăng bán sản phẩm và nhận ưu đãi Flash Sale mỗi ngày.</p>
+          <h2>${esc(heading)}</h2>
+          <p>Đăng nhập để xem chi tiết sản phẩm, lưu giỏ hàng, theo dõi đơn mua và nhận ưu đãi Flash Sale mỗi ngày.</p>
           <ul class="auth-perks">
             <li>${icon('bolt')}Flash Sale giảm đến 50% mỗi ngày</li>
             <li>${icon('truck')}Miễn phí vận chuyển cho đơn từ ${money(FREE_SHIP_FROM)}</li>
-            <li>${icon('shield')}Cam kết chính hãng, đổi trả trong 30 ngày</li>
+            <li>${icon('store')}Tài khoản người bán: tự đăng và quản lý sản phẩm</li>
           </ul>
         </div>
       </div>
       <div class="auth-form-wrap">
-        <div class="auth-form">
-          <div class="tabs">
-            <a class="tab ${login ? 'is-active' : ''}" href="#/login${keep}">Đăng nhập</a>
-            <a class="tab ${login ? '' : 'is-active'}" href="#/register${keep}">Đăng ký</a>
-          </div>
-          ${login ? loginFormHtml(keep) : registerFormHtml(keep)}
-        </div>
+        <div class="auth-form">${formHtml}</div>
       </div>
     </section>`;
 }
 
-function passwordInput(id, name, autocomplete) {
+function passwordInput(id, name, autocomplete, role = '') {
   return `<div class="pw-wrap">
-    <input class="input" id="${id}" name="${name}" type="password" autocomplete="${autocomplete}" required>
+    <input class="input" id="${id}" name="${name}" type="password" autocomplete="${autocomplete}" ${role ? `data-pw="${role}"` : ''} required>
     <button type="button" class="pw-toggle" data-action="pw-toggle" aria-label="Hiện mật khẩu">Hiện</button>
+  </div>`;
+}
+
+// Ô mật khẩu mới + danh sách điều kiện + ô nhập lại, dùng cho đăng ký và đổi mật khẩu
+function newPasswordFields(label = 'Mật khẩu', { id = 'newPw', name = 'password' } = {}) {
+  return `
+    <div class="field">
+      <label for="${id}">${label}</label>
+      ${passwordInput(id, name, 'new-password', 'new')}
+      <ul class="checklist" id="pwChecklist">
+        <li data-rule="len">Tối thiểu 8 ký tự</li>
+        <li data-rule="upper">Có chữ in hoa</li>
+        <li data-rule="lower">Có chữ thường</li>
+        <li data-rule="digit">Có chữ số</li>
+      </ul>
+    </div>
+    <div class="field">
+      <label for="${id}2">Nhập lại mật khẩu</label>
+      ${passwordInput(`${id}2`, 'confirmPassword', 'new-password', 'confirm')}
+      <span class="hint" id="pwMatch"></span>
+    </div>`;
+}
+
+const GOOGLE_LOGO = `<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true">
+  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+</svg>`;
+
+function googleSlot(text) {
+  return `<div class="google-slot" id="googleBtn">
+    <button type="button" class="btn btn--block btn-google" data-action="google-unavailable">${GOOGLE_LOGO}${text}</button>
   </div>`;
 }
 
@@ -2020,18 +2224,23 @@ function loginFormHtml(keep) {
       </div>
       <button class="btn btn--solid btn--block" type="submit">Đăng nhập</button>
       <div class="divider-text">Hoặc</div>
-      <div class="social">
-        <button type="button" class="btn btn--sm" data-action="social-login" data-provider="Google">Google</button>
-        <button type="button" class="btn btn--sm" data-action="social-login" data-provider="Facebook">Facebook</button>
-      </div>
+      ${googleSlot('Đăng nhập với Google')}
       <p class="auth-switch">Chưa có tài khoản? <a href="#/register${keep}" class="link-lux">Đăng ký ngay</a></p>
-      <div class="demo-hint">Tài khoản mẫu: <code>auramall_user</code> / <code>Password123</code></div>
     </form>`;
 }
 
-function registerFormHtml(keep) {
+function registerFormHtml(keep, seller) {
   return `
     <form data-form="register" novalidate>
+      <div class="field">
+        <span class="label">Loại tài khoản</span>
+        <div class="account-type">
+          <label class="type-opt"><input type="radio" name="role" value="user" ${seller ? '' : 'checked'}>
+            <span>${icon('bag')}<strong>Người mua</strong><small>Mua sắm, theo dõi đơn hàng</small></span></label>
+          <label class="type-opt"><input type="radio" name="role" value="seller" ${seller ? 'checked' : ''}>
+            <span>${icon('store')}<strong>Người bán</strong><small>Đăng bán, quản lý sản phẩm và đơn của shop</small></span></label>
+        </div>
+      </div>
       <div class="field">
         <label for="regUsername">Tên đăng nhập</label>
         <input class="input" id="regUsername" name="username" autocomplete="username" placeholder="3 - 30 ký tự: chữ, số, dấu gạch dưới" required>
@@ -2044,25 +2253,13 @@ function registerFormHtml(keep) {
         <label for="regPhone">Số điện thoại</label>
         <input class="input" id="regPhone" name="phone" type="tel" autocomplete="tel" placeholder="10 - 11 chữ số, vd: 0969795794" required>
       </div>
-      <div class="field">
-        <label for="regPw">Mật khẩu</label>
-        ${passwordInput('regPw', 'password', 'new-password')}
-        <ul class="checklist" id="pwChecklist">
-          <li data-rule="len">Tối thiểu 8 ký tự</li>
-          <li data-rule="upper">Có chữ in hoa</li>
-          <li data-rule="lower">Có chữ thường</li>
-          <li data-rule="digit">Có chữ số</li>
-        </ul>
-      </div>
-      <div class="field">
-        <label for="regPw2">Nhập lại mật khẩu</label>
-        ${passwordInput('regPw2', 'confirmPassword', 'new-password')}
-        <span class="hint" id="pwMatch"></span>
-      </div>
+      ${newPasswordFields('Mật khẩu', { id: 'regPw' })}
       <div class="form-row">
         <label class="check"><input type="checkbox" class="cbx" name="agree" checked> Tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo mật</label>
       </div>
       <button class="btn btn--solid btn--block" type="submit">Đăng ký</button>
+      <div class="divider-text">Hoặc</div>
+      ${googleSlot('Đăng ký với Google')}
       <p class="auth-switch">Đã có tài khoản? <a href="#/login${keep}" class="link-lux">Đăng nhập</a></p>
     </form>`;
 }
@@ -2074,10 +2271,11 @@ const PASSWORD_RULES = {
   digit: (v) => /\d/.test(v),
 };
 const PHONE_RE = /^(0|\+84)[0-9]{9,10}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function updatePasswordHints() {
-  const pw = $('#regPw')?.value ?? '';
-  const pw2 = $('#regPw2')?.value ?? '';
+  const pw = $('[data-pw="new"]')?.value ?? '';
+  const pw2 = $('[data-pw="confirm"]')?.value ?? '';
   $$('#pwChecklist li').forEach((li) => li.classList.toggle('is-ok', PASSWORD_RULES[li.dataset.rule](pw)));
   const match = $('#pwMatch');
   if (!match) return;
@@ -2093,6 +2291,16 @@ function updatePasswordHints() {
   }
 }
 
+// Sau khi đăng nhập: về trang đang xem dở; người bán mới đăng ký thì vào kênh người bán
+function finishAuth(res, message) {
+  setSession(res.token, res.user);
+  loadMe();
+  toast(message);
+  const home = { seller: '/sell', admin: '/admin' }[res.user.role] || '/';
+  const fallback = state.route.query.get('redirect') ? '/' : home;
+  redirect(state.route.query.get('redirect') ? afterAuthPath() : fallback);
+}
+
 async function submitLogin(form, button) {
   const login = form.login.value.trim();
   const password = form.password.value;
@@ -2103,10 +2311,129 @@ async function submitLogin(form, button) {
   setBusy(button, true, 'Đang đăng nhập...');
   try {
     const res = await api('/api/auth/login', { method: 'POST', body: { login, password, remember: form.remember.checked } });
-    setSession(res.token, res.user);
-    loadMe();
-    toast(`Xin chào, ${res.user.username}!`);
-    redirect(afterAuthPath());
+    finishAuth(res, `Xin chào, ${res.user.username}!`);
+  } catch (err) {
+    toast(err.message, 'error');
+    setBusy(button, false);
+  }
+}
+
+// ---------- Quên mật khẩu: nhập email -> nhận liên kết qua email -> đặt mật khẩu mới ----------
+function viewForgotPassword({ query }) {
+  if (state.token) {
+    toast('Bạn đang đăng nhập, hãy đổi mật khẩu trong trang tài khoản.');
+    redirect('/account/password');
+    return;
+  }
+  renderForgotForm(query.get('email') || '');
+}
+
+function renderForgotForm(email = '') {
+  $('#view').innerHTML = authLayout(
+    'Lấy lại mật khẩu',
+    `<form data-form="forgot-password" novalidate>
+      <p class="eyebrow">Quên mật khẩu</p>
+      <h1 class="auth-title">Đặt lại mật khẩu</h1>
+      <p class="auth-lead">Nhập email đã đăng ký tài khoản. AuraMall sẽ gửi cho bạn liên kết đặt lại mật khẩu, có hiệu lực trong 30 phút.</p>
+      <div class="field">
+        <label for="forgotEmail">Email</label>
+        <input class="input" id="forgotEmail" name="email" type="email" autocomplete="email" placeholder="ban@vidu.com" value="${esc(email)}" required>
+      </div>
+      <button class="btn btn--solid btn--block" type="submit">Gửi liên kết đặt lại</button>
+      <p class="auth-switch">Đã nhớ mật khẩu? <a href="#/login" class="link-lux">Đăng nhập</a></p>
+    </form>`
+  );
+}
+
+async function submitForgotPassword(form, button) {
+  const email = form.email.value.trim();
+  if (!EMAIL_RE.test(email)) {
+    toast('Vui lòng nhập địa chỉ email hợp lệ.', 'error');
+    form.email.focus();
+    return;
+  }
+  setBusy(button, true, 'Đang gửi...');
+  try {
+    const res = await api('/api/auth/forgot-password', { method: 'POST', body: { email } });
+    $('.auth-form').innerHTML = `
+      <div class="auth-done">
+        <span class="auth-done-icon">${icon('check')}</span>
+        <p class="eyebrow">Đã gửi yêu cầu</p>
+        <h1 class="auth-title">Kiểm tra hộp thư</h1>
+        <p class="auth-lead">${esc(res.message)}</p>
+        <p class="auth-lead">Email: <strong>${esc(email)}</strong>. Không thấy thư sau vài phút? Hãy xem mục Spam hoặc gửi lại sau 1 phút.</p>
+        <button type="button" class="btn btn--block" data-action="forgot-again" data-email="${esc(email)}">Gửi lại / nhập email khác</button>
+        <p class="auth-switch"><a href="#/login" class="link-lux">Quay lại đăng nhập</a></p>
+      </div>`;
+  } catch (err) {
+    toast(err.message, 'error');
+    setBusy(button, false);
+  }
+}
+
+// Mở từ liên kết trong email: #/reset-password?token=...
+async function viewResetPassword({ query, token: routeToken }) {
+  const resetToken = query.get('token') || '';
+  let email = '';
+  let hasPassword = true;
+  let error = '';
+  try {
+    const res = await api('/api/auth/reset-password/verify', { method: 'POST', body: { token: resetToken } });
+    email = res.data.email;
+    hasPassword = res.data.hasPassword !== false;
+  } catch (err) {
+    error = err.message;
+  }
+  if (stale(routeToken)) return;
+
+  if (error) {
+    $('#view').innerHTML = authLayout(
+      'Lấy lại mật khẩu',
+      `<div class="auth-done">
+        <span class="auth-done-icon is-bad">${icon('close')}</span>
+        <p class="eyebrow">Đặt lại mật khẩu</p>
+        <h1 class="auth-title">Liên kết không còn hiệu lực</h1>
+        <p class="auth-lead">${esc(error)}</p>
+        <a href="#/forgot-password" class="btn btn--solid btn--block">Gửi liên kết mới</a>
+        <p class="auth-switch"><a href="#/login" class="link-lux">Quay lại đăng nhập</a></p>
+      </div>`
+    );
+    return;
+  }
+
+  $('#view').innerHTML = authLayout(
+    'Lấy lại mật khẩu',
+    `<form data-form="reset-password" novalidate>
+      <p class="eyebrow">${hasPassword ? 'Đặt lại mật khẩu' : 'Tài khoản Google'}</p>
+      <h1 class="auth-title">${hasPassword ? 'Tạo mật khẩu mới' : 'Tạo mật khẩu'}</h1>
+      <p class="auth-lead">Tài khoản: <strong>${esc(email)}</strong></p>
+      ${hasPassword ? '' : '<p class="auth-lead">Tài khoản này đang đăng nhập bằng Google. Sau khi tạo mật khẩu, bạn đăng nhập được bằng email + mật khẩu, nút Google vẫn dùng như cũ.</p>'}
+      <input type="hidden" name="token" value="${esc(resetToken)}">
+      ${newPasswordFields('Mật khẩu mới', { id: 'resetPw', name: 'newPassword' })}
+      <button class="btn btn--solid btn--block" type="submit">${hasPassword ? 'Đặt lại mật khẩu' : 'Tạo mật khẩu'}</button>
+      <p class="auth-switch"><a href="#/login" class="link-lux">Quay lại đăng nhập</a></p>
+    </form>`
+  );
+}
+
+async function submitResetPassword(form, button) {
+  const newPassword = form.newPassword.value;
+  const confirmPassword = form.confirmPassword.value;
+  let error = '';
+  if (!Object.values(PASSWORD_RULES).every((rule) => rule(newPassword)))
+    error = 'Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số.';
+  else if (newPassword !== confirmPassword) error = 'Mật khẩu nhập lại không khớp.';
+  if (error) {
+    toast(error, 'error');
+    return;
+  }
+  setBusy(button, true, 'Đang lưu...');
+  try {
+    const res = await api('/api/auth/reset-password', {
+      method: 'POST',
+      body: { token: form.token.value, newPassword, confirmPassword },
+    });
+    finishAuth(res, `${res.message || 'Đặt lại mật khẩu thành công!'} Bạn đã được đăng nhập.`);
   } catch (err) {
     toast(err.message, 'error');
     setBusy(button, false);
@@ -2120,11 +2447,12 @@ async function submitRegister(form, button) {
     phone: form.phone.value.trim(),
     password: form.password.value,
     confirmPassword: form.confirmPassword.value,
+    role: form.role.value || 'user',
   };
   let error = '';
   if (!data.username || !data.email || !data.phone || !data.password) error = 'Vui lòng điền đầy đủ tất cả các trường thông tin.';
   else if (!/^[a-zA-Z0-9_]{3,30}$/.test(data.username)) error = 'Tên đăng nhập 3 - 30 ký tự, chỉ gồm chữ, số và dấu gạch dưới.';
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) error = 'Địa chỉ email không đúng định dạng.';
+  else if (!EMAIL_RE.test(data.email)) error = 'Địa chỉ email không đúng định dạng.';
   else if (!PHONE_RE.test(data.phone)) error = 'Số điện thoại phải gồm 10 hoặc 11 chữ số.';
   else if (!Object.values(PASSWORD_RULES).every((rule) => rule(data.password)))
     error = 'Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số.';
@@ -2138,53 +2466,132 @@ async function submitRegister(form, button) {
   setBusy(button, true, 'Đang tạo tài khoản...');
   try {
     const res = await api('/api/auth/register', { method: 'POST', body: data });
-    setSession(res.token, res.user);
-    loadMe();
-    toast('Đăng ký tài khoản thành công!');
-    redirect(afterAuthPath());
+    finishAuth(res, data.role === 'seller' ? 'Đăng ký tài khoản người bán thành công!' : 'Đăng ký tài khoản thành công!');
   } catch (err) {
     toast(err.message, 'error');
     setBusy(button, false);
   }
 }
 
+// ---------- Đăng nhập Google (Google Identity Services) ----------
+let authConfig = null;
+let gisLoader = null;
+
+async function loadAuthConfig() {
+  if (!authConfig) {
+    try {
+      authConfig = (await api('/api/auth/config')).data;
+    } catch {
+      return { googleClientId: null }; // lỗi mạng: thử lại ở lần mở trang sau
+    }
+  }
+  return authConfig;
+}
+
+function loadGoogleScript() {
+  gisLoader ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = () => resolve(window.google);
+    script.onerror = () => {
+      gisLoader = null;
+      reject(new Error('Không tải được thư viện đăng nhập Google, vui lòng kiểm tra kết nối mạng.'));
+    };
+    document.head.append(script);
+  });
+  return gisLoader;
+}
+
+// Thay nút tạm bằng nút "Sign in with Google" chính thức khi máy chủ đã cấu hình GOOGLE_CLIENT_ID
+async function setupGoogleButton(mode, token) {
+  const { googleClientId } = await loadAuthConfig();
+  if (stale(token) || !googleClientId || !$('#googleBtn')) return;
+  try {
+    const google = await loadGoogleScript();
+    const slot = $('#googleBtn');
+    if (stale(token) || !slot) return;
+    google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogleCredential, ux_mode: 'popup' });
+    slot.innerHTML = '';
+    google.accounts.id.renderButton(slot, {
+      theme: 'outline',
+      size: 'large',
+      shape: 'rectangular',
+      text: mode === 'register' ? 'signup_with' : 'signin_with',
+      width: Math.min(slot.clientWidth || 400, 400),
+      locale: 'vi',
+    });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+// Google trả về ID token; backend kiểm tra chữ ký rồi đăng nhập hoặc tạo tài khoản
+async function onGoogleCredential(response) {
+  const role = $('form[data-form="register"] input[name="role"]:checked')?.value || 'user';
+  try {
+    const res = await api('/api/auth/google', { method: 'POST', body: { credential: response.credential, role } });
+    finishAuth(res, res.message);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 // ==========================================
-// 17. TRUNG TÂM TÀI KHOẢN: HỒ SƠ, ĐỊA CHỈ, ĐƠN MUA, SẢN PHẨM CỦA TÔI
+// 17. TRUNG TÂM TÀI KHOẢN: HỒ SƠ, MẬT KHẨU, ĐỊA CHỈ, ĐƠN MUA; NGƯỜI BÁN: SẢN PHẨM, ĐƠN CỦA SHOP
 // ==========================================
+// [đường dẫn, icon, nhãn, quyền được xem (bỏ trống = mọi tài khoản)]
+// Quản trị viên xem sản phẩm/doanh thu/đơn hàng của mọi người tại trang Quản trị (#/admin)
 const ACCOUNT_NAV = [
   ['profile', 'user', 'Hồ sơ của tôi'],
-  ['addresses', 'pin', 'Địa chỉ nhận hàng'],
-  ['orders', 'box', 'Đơn mua'],
-  ['products', 'store', 'Sản phẩm của tôi'],
+  ['password', 'lock', 'Đổi mật khẩu'],
+  ['addresses', 'pin', 'Địa chỉ nhận hàng', ['user']],
+  ['orders', 'box', 'Đơn mua', ['user']],
+  ['products', 'store', 'Sản phẩm của tôi', ['seller']],
+  ['revenue', 'coin', 'Doanh thu', ['seller']],
+  ['sales', 'doc', 'Đơn hàng của shop', ['seller']],
 ];
 
-async function viewAccount({ params: [tab = 'profile'], token }) {
-  await loadMe(); // lấy hồ sơ mới nhất (ngày tham gia, ảnh đại diện...)
+// Khung trang có thanh bên (dùng chung cho tài khoản và quản trị)
+function sidePage({ crumbs, title, nav, base, tab, extraLinks = '' }) {
+  const items = nav.filter(([, , , roles]) => !roles || can(...roles));
+  return `
+    ${pageHead(crumbs, title)}
+    <div class="container account">
+      <aside class="account-side">
+        <div class="account-user">
+          <img class="avatar" id="sideAvatar" src="${esc(avatarSrc(state.user))}" alt="">
+          <div><strong>${esc(state.user.username)}</strong>${roleBadge(state.user.role)}</div>
+        </div>
+        <nav class="account-nav">
+          ${items.map(([key, ic, text]) => `<a href="#/${base}/${key}" class="${key === tab ? 'is-active' : ''}">${icon(ic, 'icon-sm')}${text}</a>`).join('')}
+          ${extraLinks}
+          <button data-action="logout">${icon('logout', 'icon-sm')}Đăng xuất</button>
+        </nav>
+      </aside>
+      <section class="account-panel" id="accountPanel"></section>
+    </div>`;
+}
+
+async function viewAccount({ params: [tab = 'profile'], query, token }) {
+  await loadMe(); // lấy hồ sơ mới nhất (ngày tham gia, ảnh đại diện, quyền...)
   if (stale(token)) return;
   if (!state.user) {
     redirect(`/login?redirect=${encodeURIComponent(state.route.full)}`);
     return;
   }
   const label = ACCOUNT_NAV.find(([key]) => key === tab)?.[2] || 'Tài khoản';
-  $('#view').innerHTML = `
-    ${pageHead([['Trang chủ', '#/'], ['Tài khoản', '#/account/profile'], [label]], 'Tài khoản của tôi')}
-    <div class="container account">
-      <aside class="account-side">
-        <div class="account-user">
-          <img class="avatar" id="sideAvatar" src="${esc(avatarSrc(state.user))}" alt="">
-          <div><strong>${esc(state.user.username)}</strong><span>Thành viên từ ${formatDate(state.user.created_at) || '2026'}</span></div>
-        </div>
-        <nav class="account-nav">
-          ${ACCOUNT_NAV.map(
-            ([key, ic, text]) => `<a href="#/account/${key}" class="${key === tab ? 'is-active' : ''}">${icon(ic, 'icon-sm')}${text}</a>`
-          ).join('')}
-          <a href="#/sell">${icon('plus', 'icon-sm')}Đăng bán sản phẩm</a>
-          <button data-action="logout">${icon('logout', 'icon-sm')}Đăng xuất</button>
-        </nav>
-      </aside>
-      <section class="account-panel" id="accountPanel"></section>
-    </div>`;
-  await ACCOUNT_TABS[tab](token);
+  $('#view').innerHTML = sidePage({
+    crumbs: [['Trang chủ', '#/'], ['Tài khoản', '#/account/profile'], [label]],
+    title: 'Tài khoản của tôi',
+    nav: ACCOUNT_NAV,
+    base: 'account',
+    tab,
+    extraLinks:
+      (can(...SELLER_ROLES) ? `<a href="#/sell">${icon('plus', 'icon-sm')}Đăng bán sản phẩm</a>` : '') +
+      (can('admin') ? `<a href="#/admin">${icon('chart', 'icon-sm')}Quản trị hệ thống</a>` : ''),
+  });
+  await ACCOUNT_TABS[tab](token, query);
 }
 
 function panelHead(eyebrow, title, desc, action = '') {
@@ -2222,6 +2629,25 @@ const ACCOUNT_TABS = {
           <p class="hint">Dung lượng tối đa 2MB.<br>Định dạng: .PNG, .JPG, .JPEG</p>
         </div>
       </form>`;
+  },
+
+  async password() {
+    const u = state.user;
+    const hasPassword = u.has_password !== false;
+    $('#accountPanel').innerHTML = `
+      ${panelHead(
+        'Bảo mật',
+        hasPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu',
+        hasPassword
+          ? 'Để bảo mật tài khoản, không chia sẻ mật khẩu cho người khác.'
+          : 'Tài khoản tạo bằng Google chưa có mật khẩu. Đặt mật khẩu để đăng nhập bằng tên đăng nhập hoặc email.'
+      )}
+      <form data-form="password" class="narrow-form" novalidate>
+        ${hasPassword ? `<div class="field"><label for="curPw">Mật khẩu hiện tại</label>${passwordInput('curPw', 'currentPassword', 'current-password')}</div>` : ''}
+        ${newPasswordFields('Mật khẩu mới', { id: 'newPw', name: 'newPassword' })}
+        <button class="btn btn--solid" type="submit">${hasPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}</button>
+      </form>
+      ${u.google_linked ? `<p class="hint linked-note">${GOOGLE_LOGO} Tài khoản đã liên kết Google (${esc(u.email)}), có thể đăng nhập bằng Google.</p>` : ''}`;
   },
 
   async addresses(token) {
@@ -2274,7 +2700,141 @@ const ACCOUNT_TABS = {
           : emptyState('store', 'Bạn chưa đăng bán sản phẩm nào', 'Đăng sản phẩm đầu tiên để bắt đầu bán hàng cùng AuraMall.', '<a class="btn btn--solid" href="#/sell">Đăng bán sản phẩm</a>')
       }`;
   },
+
+  async revenue(token, query) {
+    await renderRevenue({ token, query, admin: false });
+  },
+
+  // Đơn hàng có sản phẩm do người bán này đăng
+  async sales(token) {
+    const panel = $('#accountPanel');
+    const head = panelHead('Kênh người bán', 'Đơn hàng của shop', 'Các đơn hàng có sản phẩm bạn đăng bán, thống kê không tính đơn đã hủy.');
+    panel.innerHTML = `${head}<div class="skeleton" style="height: 180px"></div>`;
+    const res = await api('/api/seller/orders');
+    if (stale(token)) return;
+    const { orders, itemsSold, revenue } = res.summary;
+    panel.innerHTML = `
+      ${head}
+      <div class="stat-grid">
+        ${statCard('Đơn hàng', orders)}${statCard('Sản phẩm đã bán', itemsSold)}${statCard('Doanh thu', money(revenue))}
+      </div>
+      ${
+        res.data.length
+          ? `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Sản phẩm</th><th>Đơn hàng</th><th>Giao đến</th><th>Số lượng</th><th>Thành tiền</th><th>Trạng thái</th></tr></thead>
+              <tbody>${res.data
+                .map(
+                  (row) => `
+                  <tr>
+                    <td><div class="cell-product"><img src="${esc(imgSrc(row.product_image))}" alt="" loading="lazy"><span>${esc(row.product_name)}</span></div></td>
+                    <td><strong>${esc(row.order_code || `#${row.order_id}`)}</strong><small>${formatDate(row.created_at, true)}</small></td>
+                    <td>${esc(row.recipient_name || 'Khách vãng lai')}<small>${esc(row.recipient_phone || '')} · ${esc(row.shipping_address || '')}</small></td>
+                    <td>${row.quantity} × ${money(row.unit_price)}</td>
+                    <td><strong>${money(row.subtotal)}</strong></td>
+                    <td>${statusTag(row.status)}</td>
+                  </tr>`
+                )
+                .join('')}</tbody>
+            </table></div>`
+          : emptyState('doc', 'Chưa có đơn hàng', 'Khi khách mua sản phẩm của bạn, đơn hàng sẽ xuất hiện tại đây.')
+      }`;
+  },
 };
+
+// ---------- Doanh thu theo sản phẩm: người bán (sản phẩm của mình) và quản trị (toàn sàn) ----------
+const REVENUE_RANGES = [
+  ['', 'Toàn thời gian'],
+  ['7', '7 ngày'],
+  ['30', '30 ngày'],
+  ['90', '90 ngày'],
+];
+
+async function renderRevenue({ token, query, admin }) {
+  const days = REVENUE_RANGES.some(([value]) => value && value === query?.get('days')) ? query.get('days') : '';
+  const panel = $('#accountPanel');
+  const head = admin
+    ? panelHead('Quản trị', 'Doanh thu toàn sàn', 'Doanh thu từng sản phẩm của mọi người bán; không tính đơn đã hủy.')
+    : panelHead('Kênh người bán', 'Doanh thu của shop', 'Doanh thu từng sản phẩm bạn đăng bán; không tính đơn đã hủy.');
+  panel.innerHTML = `${head}<div class="skeleton" style="height: 180px"></div>`;
+  const res = await api(`/api/seller/revenue${days ? `?days=${days}` : ''}`);
+  if (stale(token)) return;
+  const s = res.summary;
+  const rows = res.data
+    .map((p) => {
+      const share = s.revenue > 0 ? (p.revenue / s.revenue) * 100 : 0;
+      return `
+        <tr>
+          <td><div class="cell-product"><img src="${esc(imgSrc(p.image_url))}" alt="" loading="lazy"><span><a href="#/product/${p.id}">${esc(p.name)}</a><small>${esc(p.category_name || '')}</small></span></div></td>
+          ${admin ? `<td>${p.seller_username ? esc(p.seller_username) : '<span class="muted">AuraMall</span>'}</td>` : ''}
+          <td class="num">${money(p.price)}</td>
+          <td class="${p.stock <= 0 ? 'is-danger' : ''}">${p.stock}</td>
+          <td class="num">${p.units_sold}<small>${p.orders} đơn</small></td>
+          <td class="num"><strong>${money(p.revenue)}</strong>${p.completed_revenue ? `<small>Hoàn thành ${money(p.completed_revenue)}</small>` : ''}</td>
+          <td><div class="share"><span class="share-bar"><span style="width:${share.toFixed(1)}%"></span></span><small>${share.toFixed(share > 0 && share < 1 ? 1 : 0)}%</small></div></td>
+        </tr>`;
+    })
+    .join('');
+  panel.innerHTML = `
+    ${head}
+    <div class="admin-toolbar">
+      ${filterChips('days', days, REVENUE_RANGES)}
+      <span class="result-count">${s.productsWithSales}/${s.products} sản phẩm có lượt bán</span>
+    </div>
+    <div class="stat-grid">
+      ${statCard('Doanh thu', money(s.revenue), `${s.orders} đơn hàng${s.cancelledOrders ? ` · ${s.cancelledOrders} đơn đã hủy` : ''}`)}
+      ${statCard('Đã hoàn thành', money(s.completedRevenue), 'Đơn đã giao thành công')}
+      ${statCard('Đang xử lý', money(s.pendingRevenue), 'Chờ xác nhận, đã xác nhận, đang giao')}
+      ${statCard('Sản phẩm đã bán', s.unitsSold, 'Tính trên đơn hàng thực tế')}
+    </div>
+    ${
+      res.data.length
+        ? `<div class="table-wrap"><table class="table">
+            <thead><tr><th>Sản phẩm</th>${admin ? '<th>Người bán</th>' : ''}<th>Giá bán</th><th>Tồn kho</th><th>Đã bán</th><th>Doanh thu</th><th>Tỷ trọng</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>`
+        : emptyState(
+            'store',
+            'Chưa có sản phẩm',
+            admin ? 'Sàn chưa có sản phẩm nào.' : 'Đăng sản phẩm đầu tiên để bắt đầu bán hàng và theo dõi doanh thu.',
+            admin ? '' : '<a class="btn btn--solid" href="#/sell">Đăng bán sản phẩm</a>'
+          )
+    }`;
+}
+
+function statCard(label, value, note = '') {
+  return `<div class="stat"><span class="label">${esc(label)}</span><strong>${esc(String(value))}</strong>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+}
+
+function statusTag(status) {
+  return `<span class="status status--${esc(String(status).toLowerCase())}">${esc(ORDER_STATUS[status] || status)}</span>`;
+}
+
+async function submitPassword(form, button) {
+  const body = {
+    currentPassword: form.currentPassword ? form.currentPassword.value : undefined,
+    newPassword: form.newPassword.value,
+    confirmPassword: form.confirmPassword.value,
+  };
+  let error = '';
+  if (form.currentPassword && !body.currentPassword) error = 'Vui lòng nhập mật khẩu hiện tại.';
+  else if (!Object.values(PASSWORD_RULES).every((rule) => rule(body.newPassword)))
+    error = 'Mật khẩu mới tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số.';
+  else if (body.newPassword !== body.confirmPassword) error = 'Mật khẩu nhập lại không khớp.';
+  if (error) {
+    toast(error, 'error');
+    return;
+  }
+  setBusy(button, true, 'Đang lưu...');
+  try {
+    const res = await api('/api/auth/password', { method: 'PUT', body });
+    state.user.has_password = true;
+    toast(res.message);
+    ACCOUNT_TABS.password();
+  } catch (err) {
+    toast(err.message, 'error');
+    setBusy(button, false);
+  }
+}
 
 function orderHtml(o, i) {
   const items = Array.isArray(o.items) && o.items.length ? o.items : [{ name: o.product_name, image: o.product_image, quantity: o.quantity, unitPrice: o.total_price / (o.quantity || 1) }];
@@ -2469,17 +3029,21 @@ async function viewSell({ params: [id], token }) {
       renderNotFound('Không tìm thấy sản phẩm cần chỉnh sửa.');
       return;
     }
-    if (product.seller_id !== state.user?.id) {
+    if (product.seller_id !== state.user?.id && !can('admin')) {
       renderNotFound('Bạn chỉ có thể chỉnh sửa sản phẩm do chính mình đăng bán.');
       return;
     }
   }
   if (stale(token)) return;
 
-  const extra = (product?.thumbnails || []).filter((url) => url && url !== product.image_url).join('\n');
+  // Ảnh chính luôn đứng đầu danh sách, bỏ ảnh trùng
+  const images = [product?.image_url, ...(product?.thumbnails || [])].filter(Boolean);
+  state.sell = { images: [...new Set(images)].slice(0, MAX_PRODUCT_IMAGES), uploading: 0 };
   const title = product ? 'Chỉnh sửa sản phẩm' : 'Đăng bán sản phẩm';
+  // Quản trị viên quản lý sản phẩm tại trang Quản trị, người bán tại "Sản phẩm của tôi"
+  const listUrl = can('admin') ? '#/admin/products' : '#/account/products';
   $('#view').innerHTML = `
-    ${pageHead([['Trang chủ', '#/'], ['Kênh người bán', '#/account/products'], [title]], title, 'Thông tin rõ ràng và hình ảnh đẹp giúp sản phẩm bán chạy hơn.')}
+    ${pageHead([['Trang chủ', '#/'], [can('admin') ? 'Quản trị' : 'Kênh người bán', listUrl], [title]], title, 'Thông tin rõ ràng và hình ảnh đẹp giúp sản phẩm bán chạy hơn.')}
     <div class="container sell">
       <form data-form="product" data-id="${product?.id ?? ''}" novalidate>
         <div class="form-grid">
@@ -2510,13 +3074,16 @@ async function viewSell({ params: [id], token }) {
             <input class="input" id="spStock" name="stock" type="number" inputmode="numeric" min="0" max="1000000" step="1" value="${product?.stock ?? ''}" required>
           </div>
           <div class="field span-2">
-            <label for="spImage">Link ảnh chính</label>
-            <input class="input" id="spImage" name="imageUrl" type="url" value="${esc(product?.image_url ?? '')}" placeholder="https://...">
-            <span class="hint">Dán link ảnh (http/https) lấy từ trang của hãng hoặc kho ảnh. Để trống sẽ dùng ảnh mặc định.</span>
-          </div>
-          <div class="field span-2">
-            <label for="spThumbs">Ảnh phụ (mỗi dòng một link, tối đa 7)</label>
-            <textarea class="input" id="spThumbs" name="thumbnails" rows="3" placeholder="https://...">${esc(extra)}</textarea>
+            <span class="label" id="spImagesLabel">Hình ảnh sản phẩm (tối đa ${MAX_PRODUCT_IMAGES})</span>
+            <div class="img-manager" id="imgManager" aria-labelledby="spImagesLabel">
+              <div class="img-grid" id="imgGrid"></div>
+              <input type="file" id="spFiles" accept="image/jpeg,image/png,image/webp" multiple hidden data-change="sell-files">
+              <div class="img-url-row">
+                <input class="input" id="spImageUrl" type="url" inputmode="url" placeholder="Hoặc dán link ảnh https://..." aria-label="Link ảnh">
+                <button class="btn btn--sm" type="button" data-action="img-add-url">Thêm link</button>
+              </div>
+            </div>
+            <span class="hint">Chọn nhiều ảnh cùng lúc, kéo thả từ thư mục hoặc dán (Ctrl+V) ảnh chụp màn hình. JPG, PNG, WEBP, tối đa 5MB/ảnh; ảnh lớn được tự thu nhỏ. Ảnh đầu tiên là ảnh chính.</span>
           </div>
           <div class="field span-2">
             <label for="spDesc">Mô tả sản phẩm</label>
@@ -2526,7 +3093,7 @@ async function viewSell({ params: [id], token }) {
         </div>
         <div class="form-actions">
           <button class="btn btn--solid" type="submit">${product ? 'Lưu thay đổi' : 'Đăng bán'}</button>
-          <a class="btn" href="${product ? `#/product/${product.id}` : '#/account/products'}">Hủy</a>
+          <a class="btn" href="${product ? `#/product/${product.id}` : listUrl}">Hủy</a>
         </div>
       </form>
       <aside class="sell-preview">
@@ -2534,24 +3101,172 @@ async function viewSell({ params: [id], token }) {
         <div id="sellPreview"></div>
       </aside>
     </div>`;
-  updateSellPreview();
+  bindImageDrop($('#imgManager'));
+  renderSellImages();
 }
 
 function readProductForm(form) {
-  const thumbnails = form.thumbnails.value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const images = state.sell?.images ?? [];
   return {
     name: form.productName.value.trim(), // không đặt name="name": trùng thuộc tính form.name có sẵn
     categoryId: Number(form.categoryId.value) || null,
     price: form.price.value === '' ? null : Number(form.price.value),
     originalPrice: form.originalPrice.value === '' ? null : Number(form.originalPrice.value),
     stock: form.stock.value === '' ? null : Number(form.stock.value),
-    imageUrl: form.imageUrl.value.trim() || null,
-    thumbnails,
+    imageUrl: images[0] ?? null,
+    thumbnails: images,
     description: form.description.value.trim(),
   };
+}
+
+// ---------- Quản lý ảnh sản phẩm: tải từ máy, kéo thả, dán, thêm link ----------
+function renderSellImages() {
+  const grid = $('#imgGrid');
+  if (!grid || !state.sell) return;
+  const { images, uploading } = state.sell;
+  const last = images.length - 1;
+  const tiles = images.map(
+    (url, i) => `
+      <figure class="img-tile ${i === 0 ? 'is-main' : ''}">
+        <img src="${esc(imgSrc(url))}" alt="Ảnh ${i + 1}" loading="lazy">
+        ${i === 0 ? '<span class="img-badge">Ảnh chính</span>' : ''}
+        <figcaption class="img-tools">
+          <button type="button" data-action="img-move" data-index="${i}" data-step="-1" ${i === 0 ? 'disabled' : ''} aria-label="Đưa ảnh ${i + 1} lên trước" title="Đưa lên trước">${icon('left', 'icon-sm')}</button>
+          ${i === 0 ? '' : `<button type="button" data-action="img-main" data-index="${i}" aria-label="Đặt ảnh ${i + 1} làm ảnh chính" title="Đặt làm ảnh chính">${icon('star', 'icon-sm')}</button>`}
+          <button type="button" data-action="img-move" data-index="${i}" data-step="1" ${i === last ? 'disabled' : ''} aria-label="Đưa ảnh ${i + 1} ra sau" title="Đưa ra sau">${icon('right', 'icon-sm')}</button>
+          <button type="button" data-action="img-remove" data-index="${i}" aria-label="Xóa ảnh ${i + 1}" title="Xóa ảnh">${icon('trash', 'icon-sm')}</button>
+        </figcaption>
+      </figure>`
+  );
+  for (let i = 0; i < uploading; i++) {
+    tiles.push('<div class="img-tile is-loading" aria-label="Đang tải ảnh lên"><span class="spinner"></span></div>');
+  }
+  if (images.length + uploading < MAX_PRODUCT_IMAGES) {
+    tiles.push(`
+      <button type="button" class="img-drop" data-action="img-pick">
+        ${icon('plus')}
+        <strong>Tải ảnh từ máy</strong>
+        <small>hoặc kéo thả vào đây</small>
+      </button>`);
+  }
+  grid.innerHTML = tiles.join('');
+  $('#spImagesLabel').textContent = `Hình ảnh sản phẩm (${images.length}/${MAX_PRODUCT_IMAGES})`;
+  updateSellPreview();
+}
+
+// Ảnh quá lớn: vẽ lại lên canvas với cạnh dài tối đa 1600px, xuất JPEG (nền trắng nếu ảnh PNG trong suốt)
+async function shrinkImage(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`"${file.name}" không phải ảnh hợp lệ hoặc đã bị hỏng.`);
+  }
+  const scale = Math.min(1, SHRINK_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && file.size <= SHRINK_FROM_BYTES) {
+    bitmap.close();
+    return file;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+  return blob && blob.size < file.size ? blob : file;
+}
+
+async function uploadSellFiles(fileList) {
+  if (!state.sell) return;
+  const files = [...fileList];
+  const images = files.filter((f) => UPLOAD_TYPES.includes(f.type));
+  if (images.length < files.length) toast('Chỉ nhận ảnh JPG, PNG hoặc WEBP; đã bỏ qua tệp khác.', 'error');
+  const room = MAX_PRODUCT_IMAGES - state.sell.images.length - state.sell.uploading;
+  if (images.length > room) toast(`Tối đa ${MAX_PRODUCT_IMAGES} ảnh cho mỗi sản phẩm; chỉ tải thêm ${Math.max(room, 0)} ảnh.`, 'error');
+  const queue = images.slice(0, Math.max(room, 0));
+  if (!queue.length) return;
+
+  const sell = state.sell; // rời trang giữa chừng thì bỏ kết quả của form cũ
+  sell.uploading += queue.length;
+  renderSellImages();
+  let done = 0;
+  for (const file of queue) {
+    try {
+      const blob = await shrinkImage(file);
+      if (blob.size > MAX_UPLOAD_BYTES) throw new Error(`"${file.name}" vượt quá 5MB, vui lòng chọn ảnh nhỏ hơn.`);
+      const res = await api('/api/uploads/images', { method: 'POST', body: blob });
+      sell.images.push(res.data.url);
+      done++;
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      sell.uploading--;
+      if (state.sell === sell) renderSellImages();
+    }
+  }
+  if (done && state.sell === sell) toast(done === 1 ? 'Đã tải ảnh lên.' : `Đã tải ${done} ảnh lên.`);
+}
+
+function addSellImageUrl() {
+  const input = $('#spImageUrl');
+  if (!input || !state.sell) return;
+  const url = input.value.trim();
+  if (!url) return;
+  if (!isValidImageUrl(url)) {
+    toast('Link ảnh phải bắt đầu bằng http:// hoặc https://', 'error');
+    return;
+  }
+  if (state.sell.images.includes(url)) {
+    toast('Ảnh này đã có trong danh sách.', 'error');
+    return;
+  }
+  if (state.sell.images.length + state.sell.uploading >= MAX_PRODUCT_IMAGES) {
+    toast(`Tối đa ${MAX_PRODUCT_IMAGES} ảnh cho mỗi sản phẩm.`, 'error');
+    return;
+  }
+  state.sell.images.push(url);
+  input.value = '';
+  renderSellImages();
+}
+
+function moveSellImage(from, to) {
+  const list = state.sell?.images;
+  if (!list || to < 0 || to >= list.length) return;
+  const [item] = list.splice(from, 1);
+  list.splice(to, 0, item);
+  renderSellImages();
+}
+
+// Kéo thả ảnh từ thư mục vào khung quản lý ảnh
+function bindImageDrop(zone) {
+  if (!zone) return;
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  zone.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth++;
+    zone.classList.add('is-dragover');
+  });
+  zone.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  zone.addEventListener('dragleave', () => {
+    depth = Math.max(depth - 1, 0);
+    if (!depth) zone.classList.remove('is-dragover');
+  });
+  zone.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth = 0;
+    zone.classList.remove('is-dragover');
+    uploadSellFiles(e.dataTransfer.files);
+  });
 }
 
 function updateSellPreview() {
@@ -2583,16 +3298,17 @@ function updateSellPreview() {
 
 async function submitProduct(form, button) {
   const d = readProductForm(form);
-  const images = [d.imageUrl, ...d.thumbnails].filter(Boolean);
+  const images = d.thumbnails;
   let error = '';
-  if (d.name.length < 3) error = 'Tên sản phẩm phải từ 3 ký tự trở lên.';
+  if (state.sell?.uploading) error = 'Ảnh đang được tải lên, vui lòng đợi trong giây lát.';
+  else if (d.name.length < 3) error = 'Tên sản phẩm phải từ 3 ký tự trở lên.';
   else if (!d.categoryId) error = 'Vui lòng chọn danh mục sản phẩm.';
   else if (!Number.isInteger(d.price) || d.price < 1000) error = 'Giá bán phải là số nguyên từ 1.000 ₫.';
   else if (d.originalPrice !== null && (!Number.isInteger(d.originalPrice) || d.originalPrice < d.price))
     error = 'Giá gốc phải lớn hơn hoặc bằng giá bán.';
   else if (!Number.isInteger(d.stock) || d.stock < 0) error = 'Tồn kho phải là số nguyên không âm.';
   else if (images.some((url) => !isValidImageUrl(url))) error = 'Link ảnh phải bắt đầu bằng http:// hoặc https://';
-  else if (new Set(images).size > 8) error = 'Tối đa 8 ảnh cho mỗi sản phẩm.';
+  else if (new Set(images).size > MAX_PRODUCT_IMAGES) error = `Tối đa ${MAX_PRODUCT_IMAGES} ảnh cho mỗi sản phẩm.`;
   if (error) {
     toast(error, 'error');
     return;
@@ -2622,8 +3338,299 @@ async function deleteProduct(id) {
     await api(`/api/products/${id}`, { method: 'DELETE' });
     invalidateCatalog();
     toast('Đã xóa sản phẩm.');
-    go('/account/products');
+    router(); // vẽ lại danh sách đang xem (sản phẩm của tôi hoặc trang quản trị)
   } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+// ==========================================
+// 18b. QUẢN TRỊ HỆ THỐNG (CHỈ ADMIN)
+// ==========================================
+const ADMIN_NAV = [
+  ['overview', 'chart', 'Tổng quan'],
+  ['users', 'user', 'Người dùng & phân quyền'],
+  ['products', 'store', 'Sản phẩm'],
+  ['revenue', 'coin', 'Doanh thu'],
+  ['orders', 'box', 'Đơn hàng'],
+];
+
+async function viewAdmin({ params: [tab = 'overview'], query, token }) {
+  const label = ADMIN_NAV.find(([key]) => key === tab)?.[2];
+  $('#view').innerHTML = sidePage({
+    crumbs: [['Trang chủ', '#/'], ['Quản trị', '#/admin'], [label]],
+    title: 'Quản trị hệ thống',
+    nav: ADMIN_NAV,
+    base: 'admin',
+    tab,
+    extraLinks: `<a href="#/account/profile">${icon('user', 'icon-sm')}Tài khoản của tôi</a>`,
+  });
+  await ADMIN_TABS[tab]({ query, token });
+}
+
+// Chip lọc nhanh, bấm để đổi tham số trên đường dẫn hiện tại
+function filterChips(key, current, options) {
+  return `<div class="chips">${options
+    .map(
+      ([value, text]) =>
+        `<button class="chip ${current === value ? 'is-active' : ''}" data-action="set-filter" data-key="${key}" data-value="${esc(value)}">${esc(text)}</button>`
+    )
+    .join('')}</div>`;
+}
+
+function adminOrderRows(orders) {
+  return orders
+    .map((o) => {
+      const items = o.items?.length ? o.items : [{ name: o.product_name, quantity: o.quantity }];
+      const more = items.length > 1 ? ` <small>+${items.length - 1} sản phẩm khác</small>` : '';
+      const locked = o.status === 'CANCELLED';
+      return `
+        <tr>
+          <td><strong>${esc(o.order_code || `#${o.id}`)}</strong><small>${formatDate(o.created_at, true)}</small></td>
+          <td>${o.buyer_username ? esc(o.buyer_username) : '<span class="muted">Khách vãng lai</span>'}<small>${esc(o.recipient_name || '')} · ${esc(o.recipient_phone || '')}</small></td>
+          <td>${esc(items[0].name || '')} × ${items[0].quantity}${more}</td>
+          <td><strong>${money(o.final_total)}</strong><small>${esc(PAYMENT_LABEL[o.payment_method] || o.payment_method || '')}</small></td>
+          <td>
+            <select class="input input--sm status-select" data-change="admin-order-status" data-id="${o.id}" data-prev="${esc(o.status)}"
+              ${locked ? 'disabled title="Đơn đã hủy không thể đổi trạng thái"' : ''} aria-label="Trạng thái đơn ${esc(o.order_code || o.id)}">
+              ${Object.entries(ORDER_STATUS)
+                .map(([value, text]) => `<option value="${value}" ${o.status === value ? 'selected' : ''}>${text}</option>`)
+                .join('')}
+            </select>
+          </td>
+        </tr>`;
+    })
+    .join('');
+}
+
+function adminOrderTable(orders) {
+  if (!orders.length) return emptyState('box', 'Chưa có đơn hàng', 'Đơn hàng mới sẽ xuất hiện tại đây.');
+  return `<div class="table-wrap"><table class="table">
+    <thead><tr><th>Đơn hàng</th><th>Khách hàng</th><th>Sản phẩm</th><th>Tổng tiền</th><th>Trạng thái</th></tr></thead>
+    <tbody>${adminOrderRows(orders)}</tbody>
+  </table></div>`;
+}
+
+// Kiểm tra cấu hình gửi email (Quên mật khẩu): xem cách gửi đang dùng và gửi thư thử để thấy lỗi thật
+function adminEmailSection(mail) {
+  return `
+    <div class="sub-head"><h3 class="sub-title">Email hệ thống (Quên mật khẩu)</h3></div>
+    <div class="mail-check ${mail.problem ? 'is-bad' : 'is-ok'}">
+      <p><span class="muted">Cách gửi</span><strong>${esc(mail.label)}</strong></p>
+      ${mail.from ? `<p><span class="muted">Người gửi</span><strong>${esc(mail.from)}</strong></p>` : ''}
+      <p><span class="muted">Liên kết trỏ về</span><strong>${esc(mail.appUrl)}</strong></p>
+      ${mail.problem ? `<p class="mail-check-problem">${esc(mail.problem)}</p>` : ''}
+      <form class="admin-search mail-check-form" data-form="admin-email-test" novalidate>
+        <input class="input input--sm" name="to" type="email" value="${esc(state.user?.email || '')}" placeholder="Email nhận thư thử" aria-label="Email nhận thư thử">
+        <button class="btn btn--sm" type="submit">Gửi email thử</button>
+      </form>
+      <p class="hint" id="mailTestResult" aria-live="polite"></p>
+    </div>`;
+}
+
+async function submitAdminEmailTest(form, button) {
+  const to = form.to.value.trim();
+  const result = $('#mailTestResult');
+  if (!EMAIL_RE.test(to)) {
+    toast('Vui lòng nhập email nhận thư thử hợp lệ.', 'error');
+    form.to.focus();
+    return;
+  }
+  setBusy(button, true, 'Đang gửi...');
+  result.className = 'hint';
+  result.textContent = '';
+  try {
+    const res = await api('/api/admin/email-test', { method: 'POST', body: { to } });
+    result.className = 'hint is-ok';
+    result.textContent = res.message;
+  } catch (err) {
+    result.className = 'hint is-bad';
+    result.textContent = err.message;
+  }
+  setBusy(button, false);
+}
+
+const ADMIN_TABS = {
+  async overview({ token }) {
+    const panel = $('#accountPanel');
+    const head = panelHead('Quản trị', 'Tổng quan', 'Số liệu toàn hệ thống, doanh thu không tính đơn đã hủy.');
+    panel.innerHTML = `${head}<div class="skeleton" style="height: 180px"></div>`;
+    const [stats, recent] = await Promise.all([api('/api/admin/stats'), api('/api/admin/orders?limit=5')]);
+    if (stale(token)) return;
+    const s = stats.data;
+    panel.innerHTML = `
+      ${head}
+      <div class="stat-grid">
+        ${statCard('Doanh thu', money(s.revenue))}
+        ${statCard('Đơn hàng', s.orders.total, `${s.orders.byStatus.CREATED} đơn chờ xác nhận`)}
+        ${statCard('Sản phẩm', s.products.total, `${s.products.outOfStock} sản phẩm hết hàng`)}
+        ${statCard('Người dùng', s.users.total, `${s.users.admin} quản trị · ${s.users.seller} người bán · ${s.users.user} người mua`)}
+      </div>
+      <h3 class="sub-title">Đơn hàng theo trạng thái</h3>
+      <div class="status-list">
+        ${Object.entries(s.orders.byStatus)
+          .map(
+            ([status, count]) =>
+              `<a class="status-item" href="#/admin/orders?status=${status}">${statusTag(status)}<strong>${count}</strong></a>`
+          )
+          .join('')}
+      </div>
+      <div class="sub-head"><h3 class="sub-title">Đơn hàng mới nhất</h3><a class="link-arrow" href="#/admin/orders">Xem tất cả ${icon('arrow')}</a></div>
+      ${adminOrderTable(recent.data)}
+      ${s.email ? adminEmailSection(s.email) : ''}`;
+  },
+
+  async users({ query, token }) {
+    const role = query.get('role') || '';
+    const q = query.get('q') || '';
+    const params = new URLSearchParams();
+    if (role) params.set('role', role);
+    if (q) params.set('q', q);
+    const panel = $('#accountPanel');
+    const head = panelHead('Quản trị', 'Người dùng & phân quyền', 'Đổi quyền có hiệu lực ngay, người dùng không cần đăng nhập lại.');
+    panel.innerHTML = `${head}<div class="skeleton" style="height: 180px"></div>`;
+    const res = await api(`/api/admin/users?${params}`);
+    if (stale(token)) return;
+    panel.innerHTML = `
+      ${head}
+      <div class="admin-toolbar">
+        ${filterChips('role', role, [['', 'Tất cả'], ['admin', 'Quản trị viên'], ['seller', 'Người bán'], ['user', 'Người mua']])}
+        <form class="admin-search" data-form="admin-search" role="search">
+          <input class="input input--sm" name="q" value="${esc(q)}" placeholder="Tìm tên, email, SĐT..." aria-label="Tìm người dùng">
+          <button class="btn btn--sm" type="submit">Tìm</button>
+        </form>
+      </div>
+      ${
+        res.data.length
+          ? `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Tài khoản</th><th>Số điện thoại</th><th>Ngày tham gia</th><th>Đơn mua</th><th>Sản phẩm</th><th>Quyền</th></tr></thead>
+              <tbody>${res.data
+                .map((u) => {
+                  const self = u.id === state.user.id;
+                  return `
+                  <tr>
+                    <td><strong>${esc(u.username)}</strong>${u.google_linked ? ' <span class="tag-google">Google</span>' : ''}<small>${esc(u.email)}</small></td>
+                    <td>${esc(u.phone || '—')}</td>
+                    <td>${formatDate(u.created_at)}</td>
+                    <td>${u.order_count}</td>
+                    <td>${u.product_count}</td>
+                    <td>
+                      <select class="input input--sm role-select" data-change="admin-role" data-id="${u.id}" data-username="${esc(u.username)}" data-prev="${u.role}"
+                        ${self ? 'disabled title="Không thể tự thay đổi quyền của chính mình"' : ''} aria-label="Quyền của ${esc(u.username)}">
+                        ${Object.entries(ROLE_LABEL)
+                          .map(([value, text]) => `<option value="${value}" ${u.role === value ? 'selected' : ''}>${text}</option>`)
+                          .join('')}
+                      </select>
+                    </td>
+                  </tr>`;
+                })
+                .join('')}</tbody>
+            </table></div>`
+          : emptyState('user', 'Không có người dùng phù hợp', 'Thử bỏ bộ lọc hoặc đổi từ khóa tìm kiếm.')
+      }`;
+  },
+
+  async products({ query, token }) {
+    const page = Math.max(Number.parseInt(query.get('page'), 10) || 1, 1);
+    const panel = $('#accountPanel');
+    const action = `<a class="btn btn--solid btn--sm" href="#/sell">${icon('plus', 'icon-sm')} Đăng bán</a>`;
+    panel.innerHTML = `${panelHead('Quản trị', 'Sản phẩm', 'Toàn bộ sản phẩm trên sàn, mới nhất trước.', action)}<div class="skeleton" style="height: 180px"></div>`;
+    const res = await api(`/api/products?limit=50&sort=newest&page=${page}`);
+    if (stale(token)) return;
+    remember(res.data);
+    panel.innerHTML = `
+      ${panelHead('Quản trị', 'Sản phẩm', `${res.pagination.totalItems} sản phẩm trên sàn, mới nhất trước.`, action)}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Sản phẩm</th><th>Người bán</th><th>Giá bán</th><th>Tồn kho</th><th>Đã bán</th><th></th></tr></thead>
+        <tbody>${res.data
+          .map(
+            (p) => `
+            <tr>
+              <td><div class="cell-product"><img src="${esc(imgSrc(p.image_url))}" alt="" loading="lazy"><span><a href="#/product/${p.id}">${esc(p.name)}</a><small>${esc(p.category_name || '')}</small></span></div></td>
+              <td>${p.seller_username ? esc(p.seller_username) : '<span class="muted">AuraMall</span>'}</td>
+              <td>${money(p.price)}</td>
+              <td class="${p.stock <= 0 ? 'is-danger' : ''}">${p.stock}</td>
+              <td>${p.sold_count}</td>
+              <td><div class="mine-actions">
+                <a class="text-btn" href="#/sell/${p.id}">Sửa</a>
+                <button class="text-btn text-btn--danger" data-action="product-delete" data-id="${p.id}">Xóa</button>
+              </div></td>
+            </tr>`
+          )
+          .join('')}</tbody>
+      </table></div>
+      ${paginationHtml(res.pagination)}`;
+  },
+
+  async revenue({ query, token }) {
+    await renderRevenue({ token, query, admin: true });
+  },
+
+  async orders({ query, token }) {
+    const status = (query.get('status') || '').toUpperCase();
+    const page = Math.max(Number.parseInt(query.get('page'), 10) || 1, 1);
+    const params = new URLSearchParams({ page, limit: 20 });
+    if (status) params.set('status', status);
+    const panel = $('#accountPanel');
+    const head = panelHead('Quản trị', 'Đơn hàng', 'Cập nhật trạng thái đơn; hủy đơn sẽ hoàn lại tồn kho.');
+    panel.innerHTML = `${head}<div class="skeleton" style="height: 180px"></div>`;
+    const res = await api(`/api/admin/orders?${params}`);
+    if (stale(token)) return;
+    panel.innerHTML = `
+      ${head}
+      <div class="admin-toolbar">
+        ${filterChips('status', status, [['', 'Tất cả'], ...Object.entries(ORDER_STATUS)])}
+        <span class="result-count">${res.pagination.totalItems} đơn hàng</span>
+      </div>
+      ${adminOrderTable(res.data)}
+      ${paginationHtml(res.pagination)}`;
+  },
+};
+
+async function changeUserRole(select) {
+  const role = select.value;
+  const { prev, username } = select.dataset;
+  if (role === 'admin') {
+    const ok = await confirmDialog('Cấp quyền quản trị', `Cấp quyền quản trị viên cho ${username}? Người này sẽ quản lý được toàn bộ hệ thống.`, {
+      okText: 'Cấp quyền',
+    });
+    if (!ok) {
+      select.value = prev;
+      return;
+    }
+  }
+  try {
+    const res = await api(`/api/admin/users/${select.dataset.id}/role`, { method: 'PATCH', body: { role } });
+    select.dataset.prev = role;
+    toast(res.message);
+  } catch (err) {
+    select.value = prev;
+    toast(err.message, 'error');
+  }
+}
+
+async function changeOrderStatus(select) {
+  const status = select.value;
+  if (status === 'CANCELLED') {
+    const ok = await confirmDialog('Hủy đơn hàng', 'Hủy đơn sẽ hoàn lại tồn kho và không thể chuyển sang trạng thái khác. Tiếp tục?', {
+      okText: 'Hủy đơn',
+      cancelText: 'Giữ đơn',
+    });
+    if (!ok) {
+      select.value = select.dataset.prev;
+      return;
+    }
+  }
+  try {
+    const res = await api(`/api/admin/orders/${select.dataset.id}/status`, { method: 'PATCH', body: { status } });
+    select.dataset.prev = status;
+    toast(res.message);
+    if (status === 'CANCELLED') {
+      invalidateCatalog(); // tồn kho đã được hoàn lại
+      router();
+    }
+  } catch (err) {
+    select.value = select.dataset.prev;
     toast(err.message, 'error');
   }
 }
@@ -2639,8 +3646,12 @@ const VIEWS = {
   checkout: viewCheckout,
   login: viewLogin,
   register: viewRegister,
+  forgotPassword: viewForgotPassword,
+  resetPassword: viewResetPassword,
   account: viewAccount,
   sell: viewSell,
+  admin: viewAdmin,
+  forbidden: async ({ params }) => renderForbidden(params),
   notFound: async () => renderNotFound(),
 };
 
@@ -2669,11 +3680,11 @@ const ACTIONS = {
 
   'set-filter': (el) => {
     state.pendingScroll = '#results';
-    go(catalogUrl({ [el.dataset.key]: el.dataset.value }));
+    go(routeUrl({ [el.dataset.key]: el.dataset.value }));
   },
   'clear-filter': (el) => {
     const keys = el.dataset.key === 'price' ? ['minPrice', 'maxPrice'] : [el.dataset.key];
-    go(catalogUrl(Object.fromEntries(keys.map((key) => [key, '']))));
+    go(routeUrl(Object.fromEntries(keys.map((key) => [key, '']))));
   },
   'reset-filters': () => go('/products'),
   'filters-open': () => {
@@ -2756,10 +3767,25 @@ const ACTIONS = {
     el.textContent = show ? 'Ẩn' : 'Hiện';
     el.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
   },
-  'forgot-password': () => toast('Vui lòng liên hệ hotline 1900 8899 để được cấp lại mật khẩu.'),
-  'social-login': (el) => toast(`Đăng nhập bằng ${el.dataset.provider} sẽ sớm ra mắt.`),
+  // Ô đăng nhập đang là email thì điền sẵn sang trang quên mật khẩu
+  'forgot-password': () => {
+    const login = $('#loginId')?.value.trim() || '';
+    go(`/forgot-password${EMAIL_RE.test(login) ? `?email=${encodeURIComponent(login)}` : ''}`);
+  },
+  'forgot-again': (el) => renderForgotForm(el.dataset.email),
+  'google-unavailable': () =>
+    toast('Đăng nhập Google chưa được bật: quản trị viên cần đặt GOOGLE_CLIENT_ID cho backend (xem README).', 'error'),
   'avatar-pick': () => $('#avatarFile')?.click(),
   'product-delete': (el) => deleteProduct(Number(el.dataset.id)),
+
+  'img-pick': () => $('#spFiles')?.click(),
+  'img-add-url': addSellImageUrl,
+  'img-move': (el) => moveSellImage(Number(el.dataset.index), Number(el.dataset.index) + Number(el.dataset.step)),
+  'img-main': (el) => moveSellImage(Number(el.dataset.index), 0),
+  'img-remove': (el) => {
+    state.sell?.images.splice(Number(el.dataset.index), 1);
+    renderSellImages();
+  },
 };
 
 const CHANGES = {
@@ -2776,8 +3802,15 @@ const CHANGES = {
     $$('[data-change="cart-select"]').forEach((box) => (box.checked = !box.disabled && el.checked));
     updateCartSummary();
   },
-  'flash-filter': (el) => go(catalogUrl({ flashSale: el.checked ? '1' : '' })),
+  'flash-filter': (el) => go(routeUrl({ flashSale: el.checked ? '1' : '' })),
   'avatar-file': pickAvatarFile,
+  'sell-files': (el) => {
+    const files = [...el.files];
+    el.value = ''; // chọn lại cùng tệp vẫn kích hoạt sự kiện
+    uploadSellFiles(files);
+  },
+  'admin-role': changeUserRole,
+  'admin-order-status': changeOrderStatus,
 };
 
 const FORMS = {
@@ -2793,10 +3826,12 @@ const FORMS = {
       return;
     }
     state.pendingScroll = '#results';
-    go(catalogUrl({ minPrice: min, maxPrice: max }));
+    go(routeUrl({ minPrice: min, maxPrice: max }));
   },
   login: submitLogin,
   register: submitRegister,
+  'forgot-password': submitForgotPassword,
+  'reset-password': submitResetPassword,
   profile: submitProfile,
   address: submitAddress,
   'pick-address': (form) => {
@@ -2808,6 +3843,9 @@ const FORMS = {
     closeModal({ silent: true });
   },
   product: submitProduct,
+  password: submitPassword,
+  'admin-search': (form) => go(routeUrl({ q: form.q.value.trim() })),
+  'admin-email-test': submitAdminEmailTest,
 };
 
 function bindEvents() {
@@ -2833,7 +3871,7 @@ function bindEvents() {
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (el.id === 'searchInput') liveSearch(el.value);
-    else if (el.id === 'regPw' || el.id === 'regPw2') updatePasswordHints();
+    else if (el.dataset.pw) updatePasswordHints();
     else if (el.closest('form[data-form="product"]')) updateSellPreview();
   });
 
@@ -2844,7 +3882,22 @@ function bindEvents() {
     FORMS[form.dataset.form]?.(form, e.submitter || form.querySelector('[type="submit"]'));
   });
 
+  // Dán ảnh (Ctrl+V ảnh chụp màn hình / ảnh đã sao chép) khi đang ở form đăng bán
+  document.addEventListener('paste', (e) => {
+    if (!$('#imgManager')) return;
+    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+    e.preventDefault();
+    uploadSellFiles(files);
+  });
+
   document.addEventListener('keydown', (e) => {
+    // Enter trong ô link ảnh: thêm ảnh thay vì gửi cả form
+    if (e.key === 'Enter' && e.target.id === 'spImageUrl') {
+      e.preventDefault();
+      addSellImageUrl();
+      return;
+    }
     if (state.lightbox) {
       if (e.key === 'Escape') closeLightbox();
       else if (e.key === 'ArrowLeft') showLightbox(state.lightbox.index - 1);
@@ -2917,7 +3970,8 @@ async function checkHealth() {
 
 async function boot() {
   bindEvents();
-  updateCartBadge();
+  migrateSharedCart();
+  switchCart(cartOwnerOf(state.token)); // cũng vẽ lại số trên biểu tượng giỏ hàng
   renderAccountMenu();
   checkHealth();
   setInterval(checkHealth, 15000);
