@@ -565,7 +565,10 @@ app.use(
   })
 );
 
-app.use(morgan('short', { skip: (req) => req.path === '/health' }));
+// Khi chạy test (NODE_ENV=test) không ghi log từng request để kết quả test dễ đọc
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('short', { skip: (req) => req.path === '/health' }));
+}
 app.use(express.json({ limit: '10mb' })); // Hỗ trợ upload ảnh đại diện base64 đến 2MB
 app.use(authenticateToken);
 

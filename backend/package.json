@@ -6,7 +6,10 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test": "node --test --test-reporter=spec test/api.test.js",
+    "test:db": "docker run --rm -d --name auramall-test-db -e POSTGRES_DB=ecommerce_test -e POSTGRES_USER=ecommerce_user -e POSTGRES_PASSWORD=ecommerce_secret -p 127.0.0.1:55432:5432 postgres:15-alpine",
+    "test:db:stop": "docker stop auramall-test-db"
   },
   "engines": {
     "node": ">=20"
