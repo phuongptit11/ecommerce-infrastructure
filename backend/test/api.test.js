@@ -11,6 +11,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Client } = require('pg');
@@ -166,6 +167,32 @@ describe('Hệ thống', () => {
   it('đường dẫn không tồn tại trả 404 dạng JSON', async () => {
     const body = expectStatus(await api('GET', '/api/khong-ton-tai'), 404);
     assert.equal(body.status, 'fail');
+  });
+});
+
+describe('Cấu hình JWT_SECRET', () => {
+  // Nạp server.js trong tiến trình riêng với NODE_ENV=production giống khi chạy bằng Docker
+  function loadInProduction(extraEnv) {
+    const env = { ...process.env, NODE_ENV: 'production', ...extraEnv };
+    if (!('JWT_SECRET' in extraEnv)) delete env.JWT_SECRET;
+    return spawnSync(process.execPath, ['-e', "require('./server')"], {
+      cwd: path.join(__dirname, '..'),
+      env,
+      encoding: 'utf8',
+    });
+  }
+
+  it('chạy thật mà thiếu khóa hoặc dùng khóa cũ đã lộ thì dừng ngay', () => {
+    for (const extraEnv of [{}, { JWT_SECRET: 'auramall_jwt_secret_ecommerce_2026' }]) {
+      const result = loadInProduction(extraEnv);
+      assert.notEqual(result.status, 0, 'backend không được khởi động');
+      assert.match(result.stderr, /JWT_SECRET/);
+    }
+  });
+
+  it('chạy thật với khóa hợp lệ thì khởi động bình thường', () => {
+    const result = loadInProduction({ JWT_SECRET: crypto.randomBytes(32).toString('hex') });
+    assert.equal(result.status, 0, result.stderr);
   });
 });
 

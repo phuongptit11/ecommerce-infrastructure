@@ -47,7 +47,17 @@ Hệ thống hỗ trợ 2 phương án triển khai linh hoạt:
 
 ### Phương án 1: Chạy Local 3 Tầng bằng Docker Compose (Khuyên dùng cho học tập & bảo vệ đồ án)
 
-Đảm bảo **Docker Desktop** đang chạy, mở Terminal / PowerShell tại thư mục dự án và gõ:
+Đảm bảo **Docker Desktop** đang chạy, mở Terminal / PowerShell tại thư mục dự án.
+
+Lần đầu chạy, tạo file `.env` rồi điền `JWT_SECRET` (khóa ký token đăng nhập, **bắt buộc**, thiếu thì Docker Compose báo lỗi):
+
+```bash
+cp .env.example .env          # PowerShell: copy .env.example .env
+openssl rand -hex 32          # hoặc: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# Dán chuỗi vừa tạo vào dòng JWT_SECRET= trong file .env
+```
+
+Sau đó khởi động:
 
 ```bash
 docker compose up -d --build
@@ -376,6 +386,7 @@ SELECT id, user_id, total_amount, status FROM orders ORDER BY id DESC LIMIT 5;
 
 | Hiện tượng / Thông báo lỗi | Nguyên nhân | Cách khắc phục |
 | :--- | :--- | :--- |
+| **`Chưa đặt JWT_SECRET trong file .env`** | Chưa có file `.env` hoặc chưa điền khóa ký token | Tạo `.env` từ `.env.example`, điền `JWT_SECRET=<chuỗi từ openssl rand -hex 32>` (xem mục 2, Phương án 1) |
 | **Lỗi máy chủ nội bộ (500)** | Backend chưa kết nối được CSDL hoặc volume CSDL cũ bị lỗi bảng | Chạy: `docker compose down -v` rồi chạy lại `docker compose up -d --build` |
 | **Trùng cổng 80 (Nginx không start)** | Dịch vụ IIS / Skype trên Windows đang chiếm cổng 80 | Sửa trong `.env`: `NGINX_PORT=8080`, chạy lại `docker compose up -d` rồi mở `http://localhost:8080` |
 | **Trùng cổng 5432 (Postgres không start)**| Máy đã cài sẵn PostgreSQL local từ trước | Sửa trong `.env`: `DB_HOST_PORT=5433` rồi chạy lại `docker compose up -d` |

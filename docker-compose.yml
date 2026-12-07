@@ -6,7 +6,8 @@
 #   Chạy kèm tên miền: docker compose --profile tunnel up -d   (Cloudflare Tunnel, cần CLOUDFLARE_TUNNEL_TOKEN)
 #   Dừng:              docker compose down        (thêm -v để xóa dữ liệu, lần sau nạp lại schema/seed)
 #
-# Mọi biến đều có giá trị mặc định; muốn đổi mật khẩu, cổng... thì tạo file .env từ .env.example
+# Bắt buộc có file .env chứa JWT_SECRET (tạo từ .env.example). Các biến khác có giá trị mặc định;
+# muốn đổi mật khẩu, cổng... thì sửa trong .env
 
 name: ecommerce
 
@@ -59,6 +60,8 @@ services:
       DB_USER: ${DB_USER:-ecommerce_user}
       DB_PASSWORD: ${DB_PASSWORD:-ecommerce_secret}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      # Khóa ký token đăng nhập, bắt buộc: mọi bản sao backend dùng chung một khóa
+      JWT_SECRET: "${JWT_SECRET:?Chưa đặt JWT_SECRET trong file .env, xem hướng dẫn trong .env.example}"
       # Đăng nhập Google: OAuth Client ID (để trống thì tắt), xem hướng dẫn trong .env.example
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       # Quên mật khẩu: địa chỉ web ghi trong email + máy chủ gửi mail (để trống SMTP_HOST thì email in ra log backend)

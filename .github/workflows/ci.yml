@@ -71,6 +71,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Tạo JWT_SECRET ngẫu nhiên cho lần chạy này
+        run: echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
       - name: Kiểm tra docker-compose.yml
         run: docker compose config --quiet
 

@@ -36,6 +36,22 @@ curl -fsS -X POST "$BASE_URL/api/auth/login" -H 'content-type: application/json'
     -d '{"login":"auramall_user","password":"Password123"}' |
     check_json "Đăng nhập tài khoản mẫu auramall_user" "typeof body.token === 'string' && body.user.role === 'user'"
 
+# Token admin giả ký bằng khóa mặc định cũ (đã công khai trên GitHub) phải bị từ chối với 401.
+# 200 hoặc 404 nghĩa là chữ ký hợp lệ: hệ thống đang chạy bằng khóa đã lộ.
+forged=$(node -e "
+  const crypto = require('crypto');
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = enc({ alg: 'HS256', typ: 'JWT' }) + '.' +
+    enc({ userId: 3, username: 'auramall_admin', exp: Math.floor(Date.now() / 1000) + 600 });
+  const sig = crypto.createHmac('sha256', 'auramall_jwt_secret_ecommerce_2026').update(unsigned).digest('base64url');
+  console.log(unsigned + '.' + sig);")
+status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $forged" "$BASE_URL/api/auth/me")
+if [ "$status" != 401 ]; then
+    echo "LỖI: token ký bằng khóa cũ đã lộ vẫn được chấp nhận (HTTP $status), hãy đặt JWT_SECRET mới" >&2
+    exit 1
+fi
+echo "OK:  Từ chối token admin giả ký bằng khóa cũ đã lộ"
+
 curl -fsS "$BASE_URL/" | grep -qi '<html' && echo "OK:  Nginx phục vụ giao diện web"
 curl -fsSI "$BASE_URL/" | grep -qi '^x-frame-options: *deny' && echo "OK:  Nginx gắn header bảo mật X-Frame-Options"
 

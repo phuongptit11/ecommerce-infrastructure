@@ -24,7 +24,28 @@ const MAX_STOCK = 1000000;
 const MAX_PRODUCT_IMAGES = 8;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // ảnh sản phẩm tải lên tối đa 5MB (Nginx cho phép 6MB ở /api/uploads/)
 const UPLOAD_URL_RE = /^\/api\/uploads\/[a-f0-9]{32}$/;
-const JWT_SECRET = process.env.JWT_SECRET || 'auramall_jwt_secret_ecommerce_2026';
+// Khóa ký JWT lấy từ biến môi trường JWT_SECRET. Khóa mặc định cũ nằm trên repo công khai nên ai cũng ký được
+// token admin giả: khi chạy thật (Docker đặt NODE_ENV=production, Render, Vercel) mà thiếu khóa hoặc vẫn dùng
+// khóa cũ thì backend dừng ngay. Chạy thử trên máy thì dùng khóa ngẫu nhiên tạm thời.
+const LEAKED_JWT_SECRETS = new Set(['auramall_jwt_secret_ecommerce_2026']);
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER || process.env.VERCEL);
+const JWT_SECRET = resolveJwtSecret();
+
+function resolveJwtSecret() {
+  const secret = (process.env.JWT_SECRET || '').trim();
+  if (secret && !LEAKED_JWT_SECRETS.has(secret)) {
+    if (secret.length < 32) console.warn('[JWT] CẢNH BÁO: JWT_SECRET nên là chuỗi ngẫu nhiên dài ít nhất 32 ký tự.');
+    return secret;
+  }
+  const problem = secret ? 'JWT_SECRET đang là khóa mặc định cũ đã công khai trên GitHub' : 'Chưa đặt biến JWT_SECRET';
+  if (IS_PRODUCTION) {
+    throw new Error(
+      `${problem}. Tạo khóa bằng "openssl rand -hex 32" rồi đặt JWT_SECRET trong .env (Docker) hoặc biến môi trường (Render/Vercel).`
+    );
+  }
+  console.warn(`[JWT] ${problem}: dùng khóa ngẫu nhiên tạm thời, phiên đăng nhập mất hiệu lực khi khởi động lại.`);
+  return crypto.randomBytes(32).toString('hex');
+}
 // OAuth Client ID tạo tại Google Cloud Console; để trống thì tắt đăng nhập Google
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 
