@@ -1,13 +1,16 @@
 #!/bin/bash
 
 set -e
+# pipefail: lệnh "pg_dump | gzip" ở bước 4 báo lỗi cả khi pg_dump lỗi, không chỉ khi gzip lỗi
+set -o pipefail
 
 # 1. Nạp biến DB_* từ file .env (nếu có)
 #    Chỉ đọc 3 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
 #    làm lệnh export $(... | xargs) cũ báo lỗi và dừng script.
 if [ -f .env ]; then
     for v in DB_NAME DB_USER DB_PASSWORD; do
-        val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r')
+        # Biến không có trong .env thì grep trả mã lỗi: bỏ qua để dùng giá trị mặc định
+        val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r') || true
         val=${val#\"}; val=${val%\"}
         [ -n "$val" ] && export "$v=$val"
     done
@@ -25,7 +28,8 @@ BACKUP_FILE="${BACKUP_DIR}/auramall_backup_${TIMESTAMP}.sql.gz"
 RETENTION_DAYS=7
 
 # 3. Kiểm tra trạng thái container
-if ! docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
+# Không dùng "docker ps | grep -q": với pipefail, grep -q thoát sớm có thể làm docker ps lỗi và báo sai
+if ! grep -q "^${CONTAINER_NAME}$" < <(docker ps --format '{{.Names}}'); then
     echo "Lỗi: Container '${CONTAINER_NAME}' chưa chạy. Vui lòng khởi động bằng: docker compose up -d"
     exit 1
 fi
@@ -35,8 +39,12 @@ mkdir -p "$BACKUP_DIR"
 echo "Đang sao lưu và nén CSDL '${DB_NAME}'..."
 
 # 4. Ép nén gzip thời gian thực & Truyền mật khẩu an toàn
-docker exec -i -e PGPASSWORD="$DB_PASSWORD" "$CONTAINER_NAME" \
-    pg_dump -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner | gzip > "$BACKUP_FILE"
+if ! docker exec -i -e PGPASSWORD="$DB_PASSWORD" "$CONTAINER_NAME" \
+    pg_dump -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner | gzip > "$BACKUP_FILE"; then
+    echo "Lỗi: pg_dump thất bại (xem thông báo phía trên). Đang xóa bản sao lưu lỗi..."
+    rm -f "$BACKUP_FILE"
+    exit 1
+fi
 
 # 5. Kịch bản nghiệm thu tự động (Validation)
 if gzip -t "$BACKUP_FILE"; then
