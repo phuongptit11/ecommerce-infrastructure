@@ -418,6 +418,14 @@ Mỗi lần push hoặc mở pull request vào `main`, GitHub Actions chạy [.g
 | **Test API** | Chạy 25 test trong [backend/test/api.test.js](backend/test/api.test.js) với PostgreSQL 15 thật: đăng ký/đăng nhập, chặn JWT giả hoặc hết hạn, phân quyền 3 vai trò, lọc và phân trang sản phẩm, đặt hàng trừ kho, hoàn tác transaction khi một sản phẩm trong đơn hết hàng, 20 đơn đặt cùng lúc không bán vượt tồn kho, admin hủy đơn thì hoàn kho. Kiểm tra thêm cú pháp `frontend/app.js` và các script `.sh`. |
 | **Docker Compose** | Build image, dựng Nginx + 3 bản sao backend + PostgreSQL như khi chạy thật, rồi chạy [scripts/smoke-test.sh](scripts/smoke-test.sh): gọi API qua Nginx, đăng nhập tài khoản mẫu, kiểm tra header bảo mật và việc Nginx chia tải cho đủ 3 bản sao. |
 
+### Theo dõi uptime và giữ bản Render không ngủ
+
+[.github/workflows/uptime.yml](.github/workflows/uptime.yml) gọi trang chủ và `/health` của bản trên Render 10 phút một lần. Khi website sập, workflow mở issue **Website đang sập** (nhãn `uptime`) để cả nhóm nhận thông báo; lần kiểm tra sau thấy ổn thì tự đóng issue và ghi website đã sập bao lâu. Các request đều đặn này cũng giữ service gói Free không ngủ: gói Free ngủ sau 15 phút không có request, và lần truy cập kế tiếp phải chờ service khởi động lại (đo ngày 07 và 08/12/2026: 14 đến 18 giây).
+
+- Bật: *Settings → Secrets and variables → Actions → Variables*, tạo biến `UPTIME_URL` = `https://duytu205.id.vn`.
+- Lịch chỉ chạy trên nhánh `main`: workflow bắt đầu chạy sau khi được merge vào `main`. Sau đó có thể chạy thử ngay ở tab *Actions → Uptime → Run workflow*.
+- Gói Free của Render có 750 giờ chạy mỗi tháng cho mỗi workspace; giữ một service thức cả tháng tốn khoảng 744 giờ. Nếu cùng workspace còn một service Free khác cũng được giữ thức thì đổi cron trong file thành `*/30 * * * *`.
+
 ### Chạy test trên máy
 
 Cần Docker và Node.js 20 trở lên:

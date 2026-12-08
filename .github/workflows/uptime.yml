@@ -1,0 +1,93 @@
+# Theo dõi website đang chạy trên Internet (bản Render ở https://duytu205.id.vn) và giữ cho nó không ngủ.
+#   - 10 phút một lần gọi trang chủ và /health (backend + kết nối CSDL). Website lỗi thì mở issue "Website đang sập"
+#     (nhãn uptime) để GitHub báo cho mọi người đang watch repo; lần sau thấy ổn thì tự đóng issue, ghi đã sập bao lâu.
+#   - Lần chạy vẫn xanh khi website sập: việc báo lỗi đã do issue đảm nhận.
+#
+# Bật: Settings > Secrets and variables > Actions > Variables > New repository variable
+#   UPTIME_URL = https://duytu205.id.vn   (không có dấu / ở cuối)
+# Lịch (schedule) và nút Run workflow chỉ chạy được khi file này đã nằm trên nhánh mặc định (main).
+#
+# Chi phí: gói Free của Render cho service ngủ sau 15 phút không có request, và mỗi workspace có 750 giờ chạy mỗi tháng.
+# Gọi 10 phút một lần giữ service thức cả tháng (khoảng 744 giờ). Nếu cùng workspace Render còn một service Free khác
+# cũng được giữ thức thì sẽ vượt 750 giờ; khi đó đổi cron thành '*/30 * * * *' (service ngủ giữa hai lần kiểm tra).
+# GitHub có thể chạy lịch trễ vài phút, và tự tắt lịch của repo sau 60 ngày repo không có hoạt động.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Kiểm tra website
+    if: vars.UPTIME_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: ${{ vars.UPTIME_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Gọi trang chủ và /health
+        id: probe
+        run: |
+          site=${SITE_URL%/}
+          down=false
+          {
+            echo "| Địa chỉ | Mã HTTP | Thời gian | Kết quả |"
+            echo "| --- | --- | --- | --- |"
+          } > report.md
+          for url in "$site/" "$site/health"; do
+            # Service vừa thức dậy có thể mất 1-2 phút để khởi động: chờ tối đa 2 phút mỗi lần, thử lại 1 lần
+            result=$(curl --silent --output /dev/null --write-out '%{http_code} %{time_total}' \
+              --max-time 120 --retry 1 --retry-delay 10 --retry-connrefused "$url" || true)
+            code=${result%% *}
+            printf -v seconds '%.2f' "${result##* }" 2>/dev/null || seconds='?'
+            if [[ $code == 200 ]]; then verdict=UP; else verdict=DOWN; down=true; fi
+            echo "| $url | $code | ${seconds}s | $verdict |" >> report.md
+          done
+          echo "Mã 000: không có phản hồi (quá thời gian chờ hoặc bị từ chối kết nối). Mã 503 ở /health: backend không kết nối được CSDL." >> report.md
+
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          cat report.md
+          echo "down=$down" >> "$GITHUB_OUTPUT"
+
+      - name: Mở hoặc đóng issue báo sập
+        env:
+          DOWN: ${{ steps.probe.outputs.down }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          open=$(gh issue list --label uptime --state open --limit 1 --json number --jq '.[0].number // empty')
+
+          if [[ $DOWN == true && -z $open ]]; then
+            gh label create uptime --color B60205 --description "Website sập, do workflow Uptime mở và đóng" --force
+            {
+              echo "Workflow Uptime không truy cập được website lúc $now ([lần chạy]($run_url))."
+              echo
+              cat report.md
+              echo
+              echo "Issue này tự đóng sau lần kiểm tra thành công tiếp theo."
+            } > issue.md
+            gh issue create --title "Website đang sập" --label uptime --body-file issue.md
+          elif [[ $DOWN == true ]]; then
+            echo "Website vẫn sập; issue #$open đang mở."
+          elif [[ -n $open ]]; then
+            opened=$(gh issue view "$open" --json createdAt --jq .createdAt)
+            minutes=$(( ($(date -u +%s) - $(date -u -d "$opened" +%s)) / 60 ))
+            {
+              echo "Website hoạt động lại lúc $now, khoảng $minutes phút sau khi issue này được mở ([lần chạy]($run_url))."
+              echo
+              cat report.md
+            } > recovery.md
+            gh issue close "$open" --comment "$(cat recovery.md)"
+          fi
