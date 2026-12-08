@@ -36,7 +36,7 @@ Hệ thống mô phỏng kiến trúc hạ tầng TMĐT phân vùng mạng 3 t�
 | **Tài liệu API** | Swagger UI Express | `^5.0.1` | Tự động sinh giao diện tài liệu OpenAPI tương tác tại `/api/docs/`. |
 | **Ảo hóa & Đóng gói** | Docker Engine & Docker Compose | `Docker 24+` / `Compose v2` | Cô lập mạng (`public_net`, `private_net`), quản lý volume, scale-out service. |
 | **Kiểm thử hiệu năng** | Grafana k6 | `v0.50+` | Đo tải 3 mức (20 VUs, 100 VUs, 200 VUs) với tác vụ Đọc danh mục và Ghi đơn hàng. |
-| **Hạ tầng Mạng Cloud** | Cloudflare Tunnel (`cloudflared`) | `2025.11.1` | Kết nối tunnel bảo mật ra Internet qua tên miền riêng kèm SSL/TLS 1.3 miễn phí. |
+| **Hạ tầng Mạng Cloud** | Cloudflare Tunnel (`cloudflared`) | `2026.12.0` | Kết nối tunnel bảo mật ra Internet qua tên miền riêng kèm SSL/TLS 1.3 miễn phí. |
 | **Nền tảng Cloud 24/7** | Render Cloud | Singapore Region | Web Service và Managed PostgreSQL Cloud phục vụ website hoạt động liên tục 24/7. |
 
 ---
@@ -101,15 +101,18 @@ Phương án này giúp website hoạt động trực tuyến 24/7 với **HTTPS
    - Dịch vụ Web Service và Database PostgreSQL được vận hành trên hạ tầng đám mây (Render Cloud - Region Singapore) thông qua cấu hình [render.yaml](render.yaml).
    - Tệp [scripts/init-cloud-db.js](scripts/init-cloud-db.js) tự động khởi tạo cấu trúc 8 bảng (`schema.sql`) và dữ liệu mẫu (`seed.sql`).
 3. **Khi cần chạy Tunnel trực tiếp từ máy cục bộ (Tùy chọn):**
+   - Tên miền gốc `duytu205.id.vn` đang trỏ về bản trên Render, nên bản chạy trên máy dùng một tên miền con riêng, ví dụ `shop.duytu205.id.vn`. Hai bản dùng hai CSDL khác nhau (CSDL trên Render và container `ecommerce_database`), dữ liệu không tự đồng bộ.
    - Lấy token tại Cloudflare Dashboard $\rightarrow$ **Networks** $\rightarrow$ **Tunnels** $\rightarrow$ Dán vào `.env`:
      ```env
      CLOUDFLARE_TUNNEL_TOKEN=eyJhIjoi...
      ```
+   - Trong tunnel đó thêm **Published application**: hostname `shop.duytu205.id.vn`, service `http://nginx:80`. Cloudflare tự tạo bản ghi DNS cho tên miền con.
+   - Trong `.env` đặt `APP_URL=https://shop.duytu205.id.vn` (đường link trong email quên mật khẩu). Muốn đăng nhập Google trên bản này thì thêm `https://shop.duytu205.id.vn` vào *Authorized JavaScript origins* (mục 3.1).
    - Khởi chạy tunnel bằng Docker Compose:
      ```bash
      docker compose --profile tunnel up -d
      ```
-   - Container `cloudflared` sẽ tự động thiết lập đường hầm mã hóa và định tuyến yêu cầu từ `https://duytu205.id.vn` vào cổng 80 của `ecommerce_nginx`.
+   - Container `cloudflared` thiết lập đường hầm mã hóa và đưa yêu cầu tới `https://shop.duytu205.id.vn` vào cổng 80 của `ecommerce_nginx`. Bản này chỉ truy cập được khi máy đang bật và các container đang chạy.
 
 ---
 
