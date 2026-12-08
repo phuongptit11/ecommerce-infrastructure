@@ -13,6 +13,23 @@ Tài liệu quy định chi tiết cấu trúc Request/Response giữa Frontend 
 
 ---
 
+## 0. PHÂN QUYỀN (3 VAI TRÒ)
+
+| Vai trò | `role` | Được làm |
+|---------|--------|----------|
+| Khách (chưa đăng nhập) | — | Xem danh sách sản phẩm, danh mục; tạo đơn kiểu k6 (đơn khách vãng lai) |
+| Người mua | `user` | Hồ sơ, đổi mật khẩu, sổ địa chỉ, đặt hàng, xem đơn mua của mình |
+| Người bán | `seller` | Hồ sơ, đổi mật khẩu; đăng/sửa/xóa sản phẩm của mình, tải ảnh, xem doanh thu và đơn hàng có sản phẩm của shop. **Không mua hàng** |
+| Quản trị | `admin` | Hồ sơ, đổi mật khẩu; xem toàn bộ: thống kê, doanh thu toàn sàn, phân quyền người dùng, quản lý mọi sản phẩm và đơn hàng. **Không mua hàng** |
+
+- Chỉ người mua (`user`) gọi được `GET /api/orders`, `/api/user/addresses*`; `POST /api/orders` có token của người bán/quản trị trả `403` ("Chỉ tài khoản người mua mới đặt hàng được."). Không gửi token thì vẫn là đơn khách vãng lai (k6 loadtest không đổi).
+
+- Đăng ký chỉ chọn được `user` hoặc `seller`; quyền `admin` do admin khác cấp qua `PATCH /api/admin/users/:id/role`.
+- Backend đọc vai trò từ CSDL ở mỗi request cần quyền, nên đổi quyền có hiệu lực ngay, không cần đăng nhập lại.
+- Tài khoản mẫu (mật khẩu `Password123`): `auramall_user`, `auramall_seller`, `auramall_admin`.
+
+---
+
 ## 1. MÃ TRẠNG THÁI HTTP & ĐỊNH DẠNG LỖI
 
 ### Cấu trúc thông báo lỗi chuẩn:
@@ -27,11 +44,11 @@ Tài liệu quy định chi tiết cấu trúc Request/Response giữa Frontend 
 |-------------|-----------|--------------------|
 | **200 OK** | `success` | Truy vấn hoặc cập nhật dữ liệu thành công |
 | **201 Created** | `success` | Khởi tạo tài nguyên thành công (Đăng ký, Tạo đơn hàng, Thêm địa chỉ) |
-| **400 Bad Request** | `fail` | Thiếu trường bắt buộc, sai định dạng (mật khẩu yếu, số điện thoại sai định dạng, hết hàng khi đặt hàng, cố gắng xóa địa chỉ duy nhất) |
+| **400 Bad Request** | `fail` | Thiếu trường bắt buộc, sai định dạng (mật khẩu yếu, số điện thoại sai định dạng, sai mật khẩu hiện tại khi đổi mật khẩu, cố gắng xóa địa chỉ duy nhất) |
 | **401 Unauthorized**| `fail` | Sai tài khoản/mật khẩu, chưa đăng nhập hoặc Token hết hạn |
-| **403 Forbidden** | `fail` | Sửa/xóa sản phẩm không phải do mình đăng bán |
+| **403 Forbidden** | `fail` | Vai trò không đủ quyền (người mua gọi API người bán/quản trị), sửa/xóa sản phẩm hoặc xem đơn của người khác |
 | **404 Not Found** | `fail` | Không tìm thấy sản phẩm, đơn hàng, người dùng hoặc đường dẫn |
-| **409 Conflict** | `fail` | Trùng lặp dữ liệu hoặc xung đột tồn kho |
+| **409 Conflict** | `fail` | Hết hàng khi đặt hàng, xóa sản phẩm đã có đơn, đổi trạng thái đơn đã hủy, email đã liên kết Google khác |
 | **500 Server Error**| `error` | Lỗi cơ sở dữ liệu hoặc máy chủ nội bộ |
 
 ---
@@ -75,11 +92,13 @@ Tài liệu quy định chi tiết cấu trúc Request/Response giữa Frontend 
   "email": "user@auramall.vn",
   "phone": "0969795794",
   "password": "Password123",
-  "confirmPassword": "Password123"
+  "confirmPassword": "Password123",
+  "role": "user"
 }
 ```
 
 - **Ràng buộc kiểm tra (Validation)**:
+  - `role`: `user` (người mua, mặc định) hoặc `seller` (người bán). Gửi `admin` bị từ chối `400`.
   - `username`: 3 - 30 ký tự (chữ, số, gạch dưới).
   - `email`: Đúng định dạng email chuẩn RFC 5322.
   - `phone`: 10 đến 11 chữ số (vd: 0969795794).
@@ -138,6 +157,46 @@ Tài liệu quy định chi tiết cấu trúc Request/Response giữa Frontend 
 
 ---
 
+- `user` trong phản hồi đăng ký/đăng nhập có thêm `role`. Tài khoản tạo bằng Google chưa đặt mật khẩu: `401` với thông báo hướng dẫn đăng nhập bằng Google.
+
+---
+
+### `GET /api/auth/config`
+Giao diện lấy Client ID để hiện nút Google: `{ "status": "success", "data": { "googleClientId": "xxx.apps.googleusercontent.com" } }` (`null` nếu chưa đặt `GOOGLE_CLIENT_ID`).
+
+### `POST /api/auth/google`
+Đăng nhập / đăng ký bằng Google. Body: `{ "credential": "<ID token từ nút Sign in with Google>", "role": "user" }` (`role` chỉ dùng khi tạo tài khoản mới).
+
+- Backend kiểm tra chữ ký RS256 theo khóa công khai của Google, `aud` = `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`.
+- Email đã có tài khoản thì liên kết Google vào tài khoản đó; chưa có thì tạo tài khoản mới (tên đăng nhập lấy từ email, chưa có mật khẩu, số điện thoại để trống).
+- Phản hồi giống đăng nhập: `200` (tài khoản đã có) hoặc `201` (vừa tạo). Lỗi: `401` (token sai/hết hạn), `409` (email đã liên kết Google khác), `503` (chưa cấu hình).
+
+### `PUT /api/auth/password`
+Đổi mật khẩu (cần đăng nhập). Body: `{ "currentPassword": "Password123", "newPassword": "Matkhaumoi1", "confirmPassword": "Matkhaumoi1" }`.
+
+- Tài khoản tạo bằng Google chưa có mật khẩu thì bỏ qua `currentPassword` (đặt mật khẩu lần đầu).
+- Sai mật khẩu hiện tại, mật khẩu mới yếu, nhập lại không khớp hoặc trùng mật khẩu cũ: `400`.
+
+### `POST /api/auth/forgot-password`
+Quên mật khẩu: gửi liên kết đặt lại qua email. Body: `{ "email": "user@auramall.vn" }`.
+
+- Luôn trả `200` với cùng một thông báo dù email có tồn tại hay không (không dò được email nào đã đăng ký). Email sai định dạng: `400`.
+- Liên kết có dạng `<APP_URL>/#/reset-password?token=<mã>`, hiệu lực **30 phút**, dùng được **1 lần**. CSDL chỉ lưu SHA-256 của mã (bảng `password_resets`).
+- Chống spam: mỗi tài khoản cách nhau tối thiểu 1 phút và tối đa 3 lần mỗi giờ (vượt thì bỏ qua, vẫn trả `200`).
+- Chưa cấu hình `SMTP_HOST` thì nội dung email được in ra log backend (`docker compose logs backend`).
+
+### `POST /api/auth/reset-password/verify`
+Kiểm tra liên kết trước khi hiện form. Body: `{ "token": "<mã trong liên kết>" }`.
+Hợp lệ: `{ "status": "success", "data": { "email": "us***@auramall.vn" } }`; sai / hết hạn / đã dùng: `400`.
+
+### `POST /api/auth/reset-password`
+Đặt mật khẩu mới. Body: `{ "token": "<mã>", "newPassword": "Matkhaumoi1", "confirmPassword": "Matkhaumoi1" }`.
+
+- Thành công: phản hồi giống đăng nhập (`token` + `user`), mọi liên kết đặt lại khác của tài khoản bị vô hiệu.
+- Mã sai / hết hạn / đã dùng, mật khẩu yếu hoặc nhập lại không khớp: `400`.
+
+---
+
 ### `GET /api/auth/me`
 Lấy thông tin tài khoản người dùng đang đăng nhập qua Header `Authorization: Bearer <token>`.
 
@@ -153,7 +212,10 @@ Lấy thông tin tài khoản người dùng đang đăng nhập qua Header `Aut
     "phone": "0969795794",
     "gender": "nam",
     "birthday": "1998-05-15",
-    "avatar_url": "https://images.unsplash.com/..."
+    "avatar_url": "https://images.unsplash.com/...",
+    "role": "user",
+    "has_password": true,
+    "google_linked": false
   }
 }
 ```
@@ -290,7 +352,7 @@ Lấy chi tiết một sản phẩm theo ID.
 
 ## 5b. KÊNH NGƯỜI BÁN (ĐĂNG BÁN SẢN PHẨM)
 
-Các API dưới đây **bắt buộc đăng nhập** (`401` nếu thiếu token). Người dùng chỉ sửa/xóa được sản phẩm do chính mình đăng (`403` nếu không phải).
+Các API dưới đây chỉ dành cho vai trò **`seller` hoặc `admin`** (`401` nếu thiếu token, `403` nếu là người mua). Người bán chỉ sửa/xóa được sản phẩm do chính mình đăng; admin quản lý được mọi sản phẩm.
 
 ### `POST /api/products`
 Đăng bán sản phẩm mới. Sản phẩm gắn với người đang đăng nhập (`seller_id`), chưa có đánh giá nên `rating = 0`, `review_count = 0`.
@@ -315,7 +377,7 @@ Các API dưới đây **bắt buộc đăng nhập** (`401` nếu thiếu token
   - `price`: số nguyên 1.000 - 9.999.999.999 (VND).
   - `originalPrice` (không bắt buộc): phải lớn hơn hoặc bằng `price`; `discount_percent` tự tính.
   - `stock`: số nguyên 0 - 1.000.000.
-  - `imageUrl`, `thumbnails` (không bắt buộc): link `http(s)://` hoặc ảnh có sẵn `/images/...`; tối đa 8 ảnh. Ảnh chính luôn là phần tử đầu của `thumbnails`.
+  - `imageUrl`, `thumbnails` (không bắt buộc): link `http(s)://`, ảnh có sẵn `/images/...` hoặc ảnh đã tải lên `/api/uploads/{id}` (xem `POST /api/uploads/images`); tối đa 8 ảnh. Ảnh chính luôn là phần tử đầu của `thumbnails`.
   - `description` (không bắt buộc): tối đa 5000 ký tự.
 
 - **Response `201 Created`**: `{ "status": "success", "message": "Đăng bán sản phẩm thành công!", "data": { ...sản phẩm như GET /api/products/:id } }`
@@ -342,6 +404,53 @@ Xóa sản phẩm do mình đăng bán.
 Danh sách sản phẩm do người dùng hiện tại đăng bán, mới nhất trước.
 
 - **Response `200 OK`**: `{ "status": "success", "total": 1, "data": [ { ...sản phẩm } ] }`
+
+### `GET /api/seller/revenue`
+Doanh thu theo từng sản phẩm. **Người bán**: sản phẩm của mình; **quản trị**: toàn sàn (kèm `seller_username`, `null` = hàng AuraMall). Tính trên đơn hàng thực tế (`order_items`, đơn cũ KT1 không có `order_items` thì lấy theo đơn), không tính đơn `CANCELLED`.
+
+- **Query**: `days` (không bắt buộc, 1 - 3650): chỉ tính đơn trong N ngày gần nhất.
+- **Response `200 OK`**:
+```json
+{
+  "status": "success",
+  "scope": "seller",
+  "days": 30,
+  "summary": {
+    "revenue": 1197000, "completedRevenue": 299000, "pendingRevenue": 898000,
+    "orders": 3, "cancelledOrders": 1, "unitsSold": 4, "products": 4, "productsWithSales": 2
+  },
+  "data": [
+    { "id": 22, "name": "Áo Polo Nam AuraMall Classic Cotton", "image_url": "/images/products/ao-polo.jpg", "price": 299000,
+      "stock": 116, "category_name": "Thời trang & Quần áo", "seller_username": "auramall_seller",
+      "orders": 3, "units_sold": 4, "revenue": 1196000, "completed_revenue": 299000 }
+  ]
+}
+```
+- `pendingRevenue`: đơn Chờ xác nhận / Đã xác nhận / Đang giao. Lỗi: `401`, `403` (người mua), `400` (`days` sai).
+
+### `POST /api/uploads/images`
+Tải ảnh sản phẩm từ máy. Body là **nội dung file ảnh** (không base64, không multipart), header `Content-Type: image/jpeg | image/png | image/webp`.
+
+```bash
+curl -X POST http://localhost/api/uploads/images \
+  -H "Authorization: Bearer <token>" -H "Content-Type: image/jpeg" \
+  --data-binary @anh-san-pham.jpg
+```
+
+- **Ràng buộc**: tối đa 5MB/ảnh (Nginx cho phép 6MB ở `/api/uploads/`), 200 ảnh/ngày mỗi tài khoản; định dạng được kiểm tra theo chữ ký đầu file, không tin `Content-Type`.
+- **Response `201 Created`**:
+```json
+{
+  "status": "success",
+  "message": "Đã tải ảnh lên.",
+  "data": { "url": "/api/uploads/3f2b9c0e8d7a41e6b5c4d3e2f1a09876", "contentType": "image/jpeg", "size": 284133 }
+}
+```
+- Lỗi: `400` (không phải ảnh JPG/PNG/WEBP), `413` (quá 5MB), `429` (vượt hạn mức trong ngày).
+- Dùng `data.url` làm `imageUrl` / phần tử của `thumbnails` khi gọi `POST/PUT /api/products`. Ảnh lưu trong bảng `uploaded_images` của PostgreSQL; ảnh không được sản phẩm/đơn hàng nào dùng sau 1 ngày sẽ tự xóa.
+
+### `GET /api/uploads/:id`
+Trả nội dung ảnh (không cần đăng nhập), header `Cache-Control: public, max-age=31536000, immutable`. `404` nếu không có ảnh.
 
 ---
 
@@ -404,7 +513,9 @@ Tạo đơn hàng mới với cơ chế trừ kho nguyên tử (Atomic decrement
 }
 ```
 
-- **Response `400 Bad Request` (Hết hàng - đúng câu thông báo yêu cầu tại Page 3 PDF)**:
+- Không gửi token (k6 loadtest): đơn của khách vãng lai, `user_id` = NULL, không gán vào tài khoản nào.
+
+- **Response `409 Conflict` (Hết hàng - đúng câu thông báo yêu cầu tại Page 3 PDF)**:
 ```json
 {
   "status": "fail",
@@ -415,7 +526,7 @@ Tạo đơn hàng mới với cơ chế trừ kho nguyên tử (Atomic decrement
 ---
 
 ### `GET /api/orders`
-Tra cứu danh sách đơn hàng đã mua của người dùng (hoặc đơn hàng gần nhất).
+Đơn mua của người đang đăng nhập (bắt buộc token, `401` nếu thiếu). `GET /api/orders/:id` chỉ chủ đơn hoặc admin xem được (`403` với người khác).
 
 - **Response `200 OK`**:
 ```json
@@ -454,6 +565,8 @@ Tra cứu danh sách đơn hàng đã mua của người dùng (hoặc đơn hà
 ---
 
 ## 7. PHÂN HỆ HỒ SƠ & SỔ ĐỊA CHỈ NGƯỜI DÙNG
+
+Mọi API `/api/user/*` bắt buộc đăng nhập (`401` nếu thiếu token) và chỉ thao tác trên dữ liệu của chính người đó.
 
 ### `GET /api/user/profile`
 Lấy thông tin hồ sơ người dùng.
@@ -609,3 +722,44 @@ Xóa địa chỉ nhận hàng.
 }
 ```
 - Nếu còn nhiều địa chỉ và xóa địa chỉ mặc định, địa chỉ còn lại tự động được nâng cấp lên làm mặc định.
+
+---
+
+## 8. KÊNH NGƯỜI BÁN: ĐƠN HÀNG CỦA SHOP
+
+### `GET /api/seller/orders`
+Quyền `seller`/`admin`. Mỗi dòng là một sản phẩm của shop trong một đơn hàng (tối đa 200 dòng mới nhất).
+
+```json
+{
+  "status": "success",
+  "total": 1,
+  "summary": { "orders": 1, "itemsSold": 2, "revenue": 598000 },
+  "data": [
+    {
+      "order_id": 15, "order_code": "AUR-20261105-F362", "status": "CREATED",
+      "buyer_username": "auramall_user", "recipient_name": "Nguyễn Văn A",
+      "recipient_phone": "0969795794", "shipping_address": "Hà Nội",
+      "product_id": 22, "product_name": "Áo Polo Nam AuraMall Classic Cotton",
+      "quantity": 2, "unit_price": 299000, "subtotal": 598000
+    }
+  ]
+}
+```
+`summary` không tính đơn đã hủy.
+
+---
+
+## 9. QUẢN TRỊ (CHỈ ADMIN)
+
+| API | Mô tả |
+|-----|-------|
+| `GET /api/admin/stats` | Thống kê: người dùng theo quyền, sản phẩm (hết hàng), đơn theo trạng thái, doanh thu (không tính đơn hủy) |
+| `GET /api/admin/users?role=&q=` | Danh sách người dùng kèm số đơn mua, số sản phẩm đăng bán |
+| `PATCH /api/admin/users/:id/role` | Body `{ "role": "seller" }`. Không tự đổi quyền của chính mình (`400`) |
+| `GET /api/admin/orders?status=&page=&limit=` | Toàn bộ đơn hàng, phân trang; `buyer_username` = null là đơn khách vãng lai |
+| `PATCH /api/admin/orders/:id/status` | Body `{ "status": "CONFIRMED" }`. Trạng thái: `CREATED`, `CONFIRMED`, `DELIVERING`, `COMPLETED`, `CANCELLED` |
+
+- Chuyển sang `CANCELLED` sẽ hoàn lại tồn kho (`stock`) và lượt bán (`sold_count`) trong cùng transaction.
+- Đơn đã hủy không chuyển sang trạng thái khác: `409`.
+- Admin sửa/xóa mọi sản phẩm qua `PUT/DELETE /api/products/:id`.

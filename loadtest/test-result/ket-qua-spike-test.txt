@@ -1,0 +1,356 @@
+
+         /\      Grafana   /â€¾â€¾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   â€¾â€¾\ 
+  /          \   |   (  |  (â€¾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: C:\Users\Admin\Downloads\BTL CNNT\ecommerce-infrastructure\loadtest\spike-test.js
+        output: -
+
+     scenarios: (100.00%) 3 scenarios, 412 max VUs, 1m28s max duration (incl. graceful stop):
+              * truoc_flash_sale: Up to 10 looping VUs for 15s over 1 stages (gracefulRampDown: 30s, gracefulStop: 30s)
+              * bung_no_flash_sale: Up to 400 looping VUs for 28s over 3 stages (gracefulRampDown: 30s, startTime: 15s, gracefulStop: 30s)
+              * hoi_phuc_he_thong: Up to 10 looping VUs for 15s over 1 stages (gracefulRampDown: 30s, startTime: 43s, gracefulStop: 30s)
+
+
+running (0m00.9s), 001/412 VUs, 2 complete and 0 interrupted iterations
+truoc_flash_sale     [   6% ] 01/10 VUs  00.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    14.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    42.1s
+
+running (0m01.9s), 002/412 VUs, 5 complete and 0 interrupted iterations
+truoc_flash_sale     [  13% ] 02/10 VUs  01.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    13.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    41.1s
+
+running (0m02.9s), 002/412 VUs, 13 complete and 0 interrupted iterations
+truoc_flash_sale     [  20% ] 02/10 VUs  02.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    12.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    40.1s
+
+running (0m03.9s), 003/412 VUs, 20 complete and 0 interrupted iterations
+truoc_flash_sale     [  26% ] 03/10 VUs  03.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    11.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    39.1s
+
+running (0m04.9s), 003/412 VUs, 30 complete and 0 interrupted iterations
+truoc_flash_sale     [  33% ] 03/10 VUs  04.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    10.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    38.1s
+
+running (0m05.9s), 004/412 VUs, 42 complete and 0 interrupted iterations
+truoc_flash_sale     [  40% ] 04/10 VUs  05.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    09.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    37.1s
+
+running (0m06.9s), 005/412 VUs, 56 complete and 0 interrupted iterations
+truoc_flash_sale     [  46% ] 05/10 VUs  06.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    08.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    36.1s
+
+running (0m07.9s), 005/412 VUs, 73 complete and 0 interrupted iterations
+truoc_flash_sale     [  53% ] 05/10 VUs  07.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    07.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    35.1s
+
+running (0m08.9s), 006/412 VUs, 91 complete and 0 interrupted iterations
+truoc_flash_sale     [  60% ] 06/10 VUs  08.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    06.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    34.1s
+
+running (0m09.9s), 006/412 VUs, 113 complete and 0 interrupted iterations
+truoc_flash_sale     [  66% ] 06/10 VUs  09.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    05.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    33.1s
+
+running (0m10.9s), 007/412 VUs, 134 complete and 0 interrupted iterations
+truoc_flash_sale     [  73% ] 07/10 VUs  10.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    04.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    32.1s
+
+running (0m11.9s), 008/412 VUs, 160 complete and 0 interrupted iterations
+truoc_flash_sale     [  80% ] 08/10 VUs  11.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    03.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    31.1s
+
+running (0m12.9s), 008/412 VUs, 186 complete and 0 interrupted iterations
+truoc_flash_sale     [  86% ] 08/10 VUs  12.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    02.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    30.1s
+
+running (0m13.9s), 009/412 VUs, 215 complete and 0 interrupted iterations
+truoc_flash_sale     [  93% ] 09/10 VUs  13.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    01.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    29.1s
+
+running (0m14.9s), 009/412 VUs, 239 complete and 0 interrupted iterations
+truoc_flash_sale     [ 100% ] 09/10 VUs  14.9s/15.0s
+bung_no_flash_sale â€¢ [   0% ] waiting    00.1s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting    28.1s
+
+running (0m15.9s), 124/412 VUs, 304 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [   3% ] 124/400 VUs  00.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      27.1s
+
+running (0m16.9s), 257/412 VUs, 394 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [   7% ] 257/400 VUs  01.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      26.1s
+
+running (0m17.9s), 391/412 VUs, 453 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  10% ] 391/400 VUs  02.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      25.1s
+
+running (0m18.9s), 400/412 VUs, 528 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  14% ] 400/400 VUs  03.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      24.1s
+
+running (0m19.9s), 400/412 VUs, 602 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  18% ] 400/400 VUs  04.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      23.1s
+
+running (0m20.9s), 400/412 VUs, 685 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  21% ] 400/400 VUs  05.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      22.1s
+
+running (0m21.9s), 400/412 VUs, 793 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  25% ] 400/400 VUs  06.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      21.1s
+
+running (0m22.9s), 400/412 VUs, 908 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  28% ] 400/400 VUs  07.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      20.1s
+
+running (0m23.9s), 400/412 VUs, 1000 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  32% ] 400/400 VUs  08.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      19.1s
+
+running (0m24.9s), 400/412 VUs, 1074 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  35% ] 400/400 VUs  09.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      18.1s
+
+running (0m25.9s), 400/412 VUs, 1166 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  39% ] 400/400 VUs  10.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      17.1s
+
+running (0m26.9s), 400/412 VUs, 1298 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  43% ] 400/400 VUs  11.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      16.1s
+
+running (0m27.9s), 400/412 VUs, 1393 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  46% ] 400/400 VUs  12.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      15.1s
+
+running (0m28.9s), 400/412 VUs, 1502 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  50% ] 400/400 VUs  13.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      14.1s
+
+running (0m29.9s), 400/412 VUs, 1612 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  53% ] 400/400 VUs  14.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      13.1s
+
+running (0m30.9s), 400/412 VUs, 1701 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  57% ] 400/400 VUs  15.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      12.1s
+
+running (0m31.9s), 400/412 VUs, 1827 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  60% ] 400/400 VUs  16.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      11.1s
+
+running (0m32.9s), 400/412 VUs, 1920 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  64% ] 400/400 VUs  17.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      10.1s
+
+running (0m33.9s), 400/412 VUs, 2044 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  68% ] 400/400 VUs  18.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      09.1s
+
+running (0m34.9s), 400/412 VUs, 2086 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  71% ] 400/400 VUs  19.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      08.1s
+
+running (0m35.9s), 400/412 VUs, 2206 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  75% ] 400/400 VUs  20.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      07.1s
+
+running (0m36.9s), 400/412 VUs, 2310 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  78% ] 400/400 VUs  21.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      06.1s
+
+running (0m37.9s), 400/412 VUs, 2396 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  82% ] 400/400 VUs  22.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      05.1s
+
+running (0m38.9s), 379/412 VUs, 2515 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  85% ] 379/400 VUs  23.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      04.1s
+
+running (0m39.9s), 372/412 VUs, 2590 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  89% ] 372/400 VUs  24.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      03.1s
+
+running (0m40.9s), 344/412 VUs, 2651 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  93% ] 344/400 VUs  25.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      02.1s
+
+running (0m41.9s), 298/412 VUs, 2716 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [  96% ] 298/400 VUs  26.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      01.1s
+
+running (0m42.9s), 189/412 VUs, 2837 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale   [ 100% ] 189/400 VUs  27.9s/28.0s
+hoi_phuc_he_thong  â€¢ [   0% ] waiting      00.1s
+
+running (0m43.9s), 073/412 VUs, 2954 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale â†“ [ 100% ] 182/400 VUs  28s
+hoi_phuc_he_thong    [   6% ] 01/10 VUs    00.9s/15.0s
+
+running (0m44.9s), 007/412 VUs, 3021 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale â†“ [ 100% ] 182/400 VUs  28s
+hoi_phuc_he_thong    [  13% ] 02/10 VUs    01.9s/15.0s
+
+running (0m45.9s), 002/412 VUs, 3034 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  20% ] 02/10 VUs    02.9s/15.0s
+
+running (0m46.9s), 003/412 VUs, 3041 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  26% ] 03/10 VUs    03.9s/15.0s
+
+running (0m47.9s), 003/412 VUs, 3053 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  33% ] 03/10 VUs    04.9s/15.0s
+
+running (0m48.9s), 004/412 VUs, 3062 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  40% ] 04/10 VUs    05.9s/15.0s
+
+running (0m49.9s), 005/412 VUs, 3077 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  46% ] 05/10 VUs    06.9s/15.0s
+
+running (0m50.9s), 005/412 VUs, 3094 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  53% ] 05/10 VUs    07.9s/15.0s
+
+running (0m51.9s), 006/412 VUs, 3110 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  60% ] 06/10 VUs    08.9s/15.0s
+
+running (0m52.9s), 006/412 VUs, 3133 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  66% ] 06/10 VUs    09.9s/15.0s
+
+running (0m53.9s), 007/412 VUs, 3155 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  73% ] 07/10 VUs    10.9s/15.0s
+
+running (0m54.9s), 008/412 VUs, 3175 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  80% ] 08/10 VUs    11.9s/15.0s
+
+running (0m55.9s), 008/412 VUs, 3205 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  86% ] 08/10 VUs    12.9s/15.0s
+
+running (0m56.9s), 009/412 VUs, 3232 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [  93% ] 09/10 VUs    13.9s/15.0s
+
+running (0m57.9s), 009/412 VUs, 3265 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong    [ 100% ] 09/10 VUs    14.9s/15.0s
+
+
+  â–ˆ THRESHOLDS 
+
+    http_req_duration{giai_doan:1_Truoc_Shock_10VU}
+    âœ“ 'p(95)<1000' p(95)=133.98ms
+
+    http_req_duration{giai_doan:2_Dinh_Shock_400VU}
+    âœ“ 'p(95)<5000' p(95)=4.49s
+
+    http_req_duration{giai_doan:3_Hoi_Phuc_10VU}
+    âœ“ 'p(95)<1000' p(95)=176.31ms
+
+
+  â–ˆ TOTAL RESULTS 
+
+    checks_total.......: 3274   56.284552/s
+    checks_succeeded...: 98.80% 3235 out of 3274
+    checks_failed......: 1.19%  39 out of 3274
+
+    âœ— KhĂ´ng sáº­p server (<500)
+      â†³  98% â€” âœ“ 3235 / âœ— 39
+
+    HTTP
+    http_req_duration....................: avg=3.02s    min=66.42ms  med=3.69s   max=5.39s    p(90)=4.3s     p(95)=4.43s   
+      { expected_response:true }.........: avg=3.01s    min=66.42ms  med=3.69s   max=5.39s    p(90)=4.3s     p(95)=4.41s   
+      { giai_doan:1_Truoc_Shock_10VU }...: avg=102.13ms min=66.42ms  med=92.07ms max=740.97ms p(90)=107.51ms p(95)=133.98ms
+      { giai_doan:2_Dinh_Shock_400VU }...: avg=3.54s    min=78.76ms  med=3.79s   max=5.39s    p(90)=4.38s    p(95)=4.49s   
+      { giai_doan:3_Hoi_Phuc_10VU }......: avg=104.81ms min=68.84ms  med=88.31ms max=1.74s    p(90)=116.44ms p(95)=176.31ms
+    http_req_failed......................: 1.19%  39 out of 3274
+    http_reqs............................: 3274   56.284552/s
+
+    EXECUTION
+    iteration_duration...................: avg=3.23s    min=266.88ms med=3.9s    max=5.59s    p(90)=4.5s     p(95)=4.67s   
+    iterations...........................: 3274   56.284552/s
+    vus..................................: 9      min=1          max=400
+    vus_max..............................: 412    min=412        max=412
+
+    NETWORK
+    data_received........................: 3.1 MB 53 kB/s
+    data_sent............................: 1.0 MB 18 kB/s
+
+
+
+
+running (0m58.2s), 000/412 VUs, 3274 complete and 0 interrupted iterations
+truoc_flash_sale   âœ“ [ 100% ] 00/10 VUs    15s
+bung_no_flash_sale âœ“ [ 100% ] 000/400 VUs  28s
+hoi_phuc_he_thong  âœ“ [ 100% ] 00/10 VUs    15s

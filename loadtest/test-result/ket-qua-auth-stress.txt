@@ -1,0 +1,219 @@
+
+         /\      Grafana   /â€¾â€¾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   â€¾â€¾\ 
+  /          \   |   (  |  (â€¾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: C:\Users\Admin\Downloads\BTL CNNT\ecommerce-infrastructure\loadtest\auth-stress.js
+        output: -
+
+     scenarios: (100.00%) 2 scenarios, 120 max VUs, 1m10s max duration (incl. graceful stop):
+              * login_20: 20 looping VUs for 20s (gracefulStop: 30s)
+              * login_100: 100 looping VUs for 20s (startTime: 20s, gracefulStop: 30s)
+
+
+running (0m01.0s), 020/120 VUs, 20 complete and 0 interrupted iterations
+login_20    [   5% ] 20 VUs   01.0s/20s
+login_100 â€¢ [   0% ] waiting  19.0s
+
+running (0m02.0s), 020/120 VUs, 40 complete and 0 interrupted iterations
+login_20    [  10% ] 20 VUs   02.0s/20s
+login_100 â€¢ [   0% ] waiting  18.0s
+
+running (0m03.0s), 020/120 VUs, 80 complete and 0 interrupted iterations
+login_20    [  15% ] 20 VUs   03.0s/20s
+login_100 â€¢ [   0% ] waiting  17.0s
+
+running (0m04.0s), 020/120 VUs, 120 complete and 0 interrupted iterations
+login_20    [  20% ] 20 VUs   04.0s/20s
+login_100 â€¢ [   0% ] waiting  16.0s
+
+running (0m05.0s), 020/120 VUs, 146 complete and 0 interrupted iterations
+login_20    [  25% ] 20 VUs   05.0s/20s
+login_100 â€¢ [   0% ] waiting  15.0s
+
+running (0m06.0s), 020/120 VUs, 180 complete and 0 interrupted iterations
+login_20    [  30% ] 20 VUs   06.0s/20s
+login_100 â€¢ [   0% ] waiting  14.0s
+
+running (0m07.0s), 020/120 VUs, 220 complete and 0 interrupted iterations
+login_20    [  35% ] 20 VUs   07.0s/20s
+login_100 â€¢ [   0% ] waiting  13.0s
+
+running (0m08.0s), 020/120 VUs, 249 complete and 0 interrupted iterations
+login_20    [  40% ] 20 VUs   08.0s/20s
+login_100 â€¢ [   0% ] waiting  12.0s
+
+running (0m09.0s), 020/120 VUs, 282 complete and 0 interrupted iterations
+login_20    [  45% ] 20 VUs   09.0s/20s
+login_100 â€¢ [   0% ] waiting  11.0s
+
+running (0m10.0s), 020/120 VUs, 320 complete and 0 interrupted iterations
+login_20    [  50% ] 20 VUs   10.0s/20s
+login_100 â€¢ [   0% ] waiting  10.0s
+
+running (0m11.0s), 020/120 VUs, 353 complete and 0 interrupted iterations
+login_20    [  55% ] 20 VUs   11.0s/20s
+login_100 â€¢ [   0% ] waiting  09.0s
+
+running (0m12.0s), 020/120 VUs, 385 complete and 0 interrupted iterations
+login_20    [  60% ] 20 VUs   12.0s/20s
+login_100 â€¢ [   0% ] waiting  08.0s
+
+running (0m13.0s), 020/120 VUs, 422 complete and 0 interrupted iterations
+login_20    [  65% ] 20 VUs   13.0s/20s
+login_100 â€¢ [   0% ] waiting  07.0s
+
+running (0m14.0s), 020/120 VUs, 455 complete and 0 interrupted iterations
+login_20    [  70% ] 20 VUs   14.0s/20s
+login_100 â€¢ [   0% ] waiting  06.0s
+
+running (0m15.0s), 020/120 VUs, 486 complete and 0 interrupted iterations
+login_20    [  75% ] 20 VUs   15.0s/20s
+login_100 â€¢ [   0% ] waiting  05.0s
+
+running (0m16.0s), 020/120 VUs, 523 complete and 0 interrupted iterations
+login_20    [  80% ] 20 VUs   16.0s/20s
+login_100 â€¢ [   0% ] waiting  04.0s
+
+running (0m17.0s), 020/120 VUs, 548 complete and 0 interrupted iterations
+login_20    [  85% ] 20 VUs   17.0s/20s
+login_100 â€¢ [   0% ] waiting  03.0s
+
+running (0m18.0s), 020/120 VUs, 588 complete and 0 interrupted iterations
+login_20    [  90% ] 20 VUs   18.0s/20s
+login_100 â€¢ [   0% ] waiting  02.0s
+
+running (0m19.0s), 020/120 VUs, 623 complete and 0 interrupted iterations
+login_20    [  95% ] 20 VUs   19.0s/20s
+login_100 â€¢ [   0% ] waiting  01.0s
+
+running (0m20.0s), 020/120 VUs, 653 complete and 0 interrupted iterations
+login_20    [ 100% ] 20 VUs   20.0s/20s
+login_100 â€¢ [   0% ] waiting  00.0s
+
+running (0m21.0s), 100/120 VUs, 748 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [   5% ] 100 VUs  01.0s/20s
+
+running (0m22.0s), 100/120 VUs, 866 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  10% ] 100 VUs  02.0s/20s
+
+running (0m23.0s), 100/120 VUs, 1048 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  15% ] 100 VUs  03.0s/20s
+
+running (0m24.0s), 100/120 VUs, 1198 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  20% ] 100 VUs  04.0s/20s
+
+running (0m25.0s), 100/120 VUs, 1368 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  25% ] 100 VUs  05.0s/20s
+
+running (0m26.0s), 100/120 VUs, 1540 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  30% ] 100 VUs  06.0s/20s
+
+running (0m27.0s), 100/120 VUs, 1689 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  35% ] 100 VUs  07.0s/20s
+
+running (0m28.0s), 100/120 VUs, 1867 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  40% ] 100 VUs  08.0s/20s
+
+running (0m29.0s), 100/120 VUs, 2031 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  45% ] 100 VUs  09.0s/20s
+
+running (0m30.0s), 100/120 VUs, 2199 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  50% ] 100 VUs  10.0s/20s
+
+running (0m31.0s), 100/120 VUs, 2373 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  55% ] 100 VUs  11.0s/20s
+
+running (0m32.0s), 100/120 VUs, 2513 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  60% ] 100 VUs  12.0s/20s
+
+running (0m33.0s), 100/120 VUs, 2682 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  65% ] 100 VUs  13.0s/20s
+
+running (0m34.0s), 100/120 VUs, 2832 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  70% ] 100 VUs  14.0s/20s
+
+running (0m35.0s), 100/120 VUs, 3015 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  75% ] 100 VUs  15.0s/20s
+
+running (0m36.0s), 100/120 VUs, 3185 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  80% ] 100 VUs  16.0s/20s
+
+running (0m37.0s), 100/120 VUs, 3341 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  85% ] 100 VUs  17.0s/20s
+
+running (0m38.0s), 100/120 VUs, 3517 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  90% ] 100 VUs  18.0s/20s
+
+running (0m39.0s), 100/120 VUs, 3655 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [  95% ] 100 VUs  19.0s/20s
+
+running (0m40.0s), 100/120 VUs, 3816 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100   [ 100% ] 100 VUs  20.0s/20s
+
+
+  â–ˆ THRESHOLDS 
+
+    http_req_duration{muc:Login_100VU}
+    âœ“ 'p(95)<5000' p(95)=289.41ms
+
+    http_req_duration{muc:Login_20VU}
+    âœ“ 'p(95)<2000' p(95)=150.35ms
+
+
+  â–ˆ TOTAL RESULTS 
+
+    checks_total.......: 3930    96.727061/s
+    checks_succeeded...: 0.00%   0 out of 3930
+    checks_failed......: 100.00% 3930 out of 3930
+
+    âœ— Login pháº£n há»“i (200 hoáº·c 401)
+      â†³  0% â€” âœ“ 0 / âœ— 3930
+
+    HTTP
+    http_req_duration.......: avg=114.4ms  min=61.61ms  med=89.47ms  max=506.31ms p(90)=200.67ms p(95)=255.04ms
+      { muc:Login_100VU }...: avg=118.64ms min=61.61ms  med=90.15ms  max=506.31ms p(90)=208.97ms p(95)=289.41ms
+      { muc:Login_20VU }....: avg=93.93ms  min=64.54ms  med=87.57ms  max=277.48ms p(90)=108.48ms p(95)=150.35ms
+    http_req_failed.........: 100.00% 3930 out of 3930
+    http_reqs...............: 3930    96.727061/s
+
+    EXECUTION
+    iteration_duration......: avg=619.67ms min=562.14ms med=590.32ms max=1.09s    p(90)=709.48ms p(95)=796.63ms
+    iterations..............: 3930    96.727061/s
+    vus.....................: 100     min=20           max=100
+    vus_max.................: 120     min=120          max=120
+
+    NETWORK
+    data_received...........: 1.7 MB  42 kB/s
+    data_sent...............: 699 kB  17 kB/s
+
+
+
+
+running (0m40.6s), 000/120 VUs, 3930 complete and 0 interrupted iterations
+login_20  âœ“ [ 100% ] 20 VUs   20s
+login_100 âœ“ [ 100% ] 100 VUs  20s

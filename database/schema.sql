@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 -- ========================================================
 -- THIẾT KẾ CƠ SỞ DỮ LIỆU HỆ THỐNG TMĐT AURAMALL (ĐỀ TÀI 07)
 -- Mô hình phân vùng mạng 3 tầng: Nginx -> Node.js -> PostgreSQL
@@ -19,8 +18,10 @@ CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     username VARCHAR(50) UNIQUE NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
-    phone VARCHAR(20) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    phone VARCHAR(20) NOT NULL, -- tài khoản tạo bằng Google để trống, bổ sung trong hồ sơ
+    password_hash VARCHAR(255), -- NULL: tài khoản chỉ đăng nhập bằng Google, chưa đặt mật khẩu
+    role VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'seller', 'user')), -- phân quyền
+    google_sub VARCHAR(255) UNIQUE, -- mã tài khoản Google đã liên kết
     gender VARCHAR(10) DEFAULT 'other', -- nam, nu, khac
     birthday DATE,
     avatar_url TEXT,
@@ -41,9 +42,6 @@ CREATE TABLE IF NOT EXISTS user_addresses (
 );
 
 -- 4. Bảng sản phẩm (products)
-=======
--- Khởi tạo bảng danh mục sản phẩm (products)
->>>>>>> 727ed08dc10d1ac677a63e43e9d50ad4445fc687
 CREATE TABLE IF NOT EXISTS products (
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
@@ -96,6 +94,27 @@ CREATE TABLE IF NOT EXISTS order_items (
     subtotal NUMERIC(12, 2) NOT NULL CHECK (subtotal >= 0)
 );
 
+-- 7. Ảnh sản phẩm người bán tải lên từ máy (phục vụ qua GET /api/uploads/{id})
+-- Lưu trong CSDL để mọi bản sao backend dùng chung và được sao lưu cùng pg_dump
+CREATE TABLE IF NOT EXISTS uploaded_images (
+    id CHAR(32) PRIMARY KEY, -- chuỗi hex ngẫu nhiên, không đoán được
+    owner_id INT REFERENCES users(id) ON DELETE SET NULL,
+    content_type VARCHAR(30) NOT NULL, -- image/jpeg, image/png, image/webp
+    size_bytes INT NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Bảng mã đặt lại mật khẩu (Quên mật khẩu): chỉ lưu SHA-256 của mã, mã gốc chỉ nằm trong email gửi người dùng
+CREATE TABLE IF NOT EXISTS password_resets (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash CHAR(64) UNIQUE NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL, -- hiệu lực 30 phút
+    used_at TIMESTAMP WITH TIME ZONE, -- đã dùng thì không dùng lại được
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Tối ưu hóa chỉ mục (Indexes) theo tiêu chuẩn hiệu năng hạ tầng TMĐT
 CREATE INDEX IF NOT EXISTS idx_products_id ON products(id);
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id);
@@ -110,3 +129,5 @@ CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_user_addresses_user_id ON user_addresses(user_id);
+CREATE INDEX IF NOT EXISTS idx_uploaded_images_owner ON uploaded_images(owner_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, created_at);
