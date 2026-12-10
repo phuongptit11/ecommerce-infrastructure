@@ -1,0 +1,8 @@
+﻿=== BAO CAO TRUNG VI 3 LAN CHAY (29/11/2026 22:39) ===
+Kich ban: ecommerce | 3 lan (med): [908.13ms, 902.81ms, 939.83ms]  ==>  TRUNG VI CHUNG: 908.13ms
+Kich ban: test-read | 3 lan (med): [836.21ms, 834.96ms, 863.81ms]  ==>  TRUNG VI CHUNG: 836.21ms
+Kich ban: test-write | 3 lan (med): [3906.85ms, 1128.74ms, 1060.18ms]  ==>  TRUNG VI CHUNG: 1128.74ms
+Kich ban: spike-test | 3 lan (med): [4731.6ms, 4802.63ms, 4625.16ms]  ==>  TRUNG VI CHUNG: 4731.6ms
+Kich ban: stress-breakpoint | 3 lan (med): [2395.01ms, 3364.65ms, 4024.99ms]  ==>  TRUNG VI CHUNG: 3364.65ms
+Kich ban: auth-stress | 3 lan (med): [86.38ms, 84.92ms, 83.04ms]  ==>  TRUNG VI CHUNG: 84.92ms
+Kich ban: soak-endurance | 3 lan (med): [322.13ms, 300.02ms, 301.02ms]  ==>  TRUNG VI CHUNG: 301.02ms

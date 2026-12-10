@@ -16,12 +16,12 @@ const BASE_URL = __ENV.BASE_URL || 'https://duytu205.id.vn';
 
 export default function () {
   const payload = JSON.stringify({
-    identifier: 'auramall_user',
+    login: 'auramall_user',
     password: 'Password123',
   });
   const res = http.post(`${BASE_URL}/api/auth/login`, payload, {
     headers: { 'Content-Type': 'application/json' },
   });
-  check(res, { 'Login phản hồi (200 hoặc 401)': (r) => r.status === 200 || r.status === 401 });
+  check(res, { 'Đăng nhập thành công (200)': (r) => r.status === 200 });
   sleep(0.5);
 }
