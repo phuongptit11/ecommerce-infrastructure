@@ -196,9 +196,9 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ESCAPES[c
 
 const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-// Dấu cách không ngắt ( ) giữ "₫" luôn đi cùng con số khi xuống dòng
+// Dấu cách không ngắt ( ) giữ "VND" luôn đi cùng con số khi xuống dòng
 function money(value) {
-  return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} ₫`;
+  return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} VND`;
 }
 
 // Số đếm có dấu chấm phân cách hàng nghìn: 29752 -> 29.752
@@ -1513,7 +1513,7 @@ async function viewCatalog({ query, token }) {
           </div>
         </div>
         <div class="filter-block">
-          <h4>Khoảng giá (₫)</h4>
+          <h4>Khoảng giá (VND)</h4>
           <form data-form="price-filter">
             <div class="price-range">
               <input class="input input--sm" name="minPrice" type="number" min="0" step="1000" placeholder="Từ" value="${esc(f.minPrice)}" aria-label="Giá từ">
@@ -1584,7 +1584,7 @@ function activeFilterChips(f, cat) {
   if (f.q) chips.push(['q', `Từ khóa: ${f.q}`]);
   if (cat) chips.push(['category', cat.name]);
   if (f.minPrice || f.maxPrice) {
-    chips.push(['price', `Giá: ${f.minPrice ? money(f.minPrice) : '0 ₫'} – ${f.maxPrice ? money(f.maxPrice) : 'không giới hạn'}`]);
+    chips.push(['price', `Giá: ${f.minPrice ? money(f.minPrice) : '0 VND'} – ${f.maxPrice ? money(f.maxPrice) : 'không giới hạn'}`]);
   }
   if (f.minRating) chips.push(['minRating', `Từ ${f.minRating} sao`]);
   if (f.flashSale) chips.push(['flashSale', 'Flash Sale']);
@@ -1879,7 +1879,7 @@ function renderCartPage() {
           <button class="text-btn" data-action="cart-remove-selected">Xóa đã chọn</button>
         </div>
         <div class="bar-right">
-          <div class="bar-total"><span>Tổng thanh toán (<b id="selCount">0</b> sản phẩm)</span><strong id="selTotal">0 ₫</strong></div>
+          <div class="bar-total"><span>Tổng thanh toán (<b id="selCount">0</b> sản phẩm)</span><strong id="selTotal">0 VND</strong></div>
           <button class="btn btn--gold" data-action="cart-checkout">Mua hàng</button>
         </div>
       </div>
@@ -2727,7 +2727,7 @@ const ACCOUNT_TABS = {
     panel.innerHTML = `
       ${head}
       <div class="stat-grid">
-        ${statCard('Đơn hàng', num(orders))}${statCard('Sản phẩm đã bán', num(itemsSold))}${statCard('Doanh thu', money(revenue))}
+        ${statCard('Đơn hàng', num(orders))}${statCard('Sản phẩm đã bán', num(itemsSold))}${moneyStat('Doanh thu', revenue)}
       </div>
       ${
         res.data.length
@@ -2792,9 +2792,9 @@ async function renderRevenue({ token, query, admin }) {
       <span class="result-count">${num(s.productsWithSales)}/${num(s.products)} sản phẩm có lượt bán</span>
     </div>
     <div class="stat-grid">
-      ${statCard('Doanh thu', money(s.revenue), `${num(s.orders)} đơn hàng${s.cancelledOrders ? ` · ${num(s.cancelledOrders)} đơn đã hủy` : ''}`)}
-      ${statCard('Đã hoàn thành', money(s.completedRevenue), 'Đơn đã giao thành công')}
-      ${statCard('Đang xử lý', money(s.pendingRevenue), 'Chờ xác nhận, đã xác nhận, đang giao')}
+      ${moneyStat('Doanh thu', s.revenue, `${num(s.orders)} đơn hàng${s.cancelledOrders ? ` · ${num(s.cancelledOrders)} đơn đã hủy` : ''}`)}
+      ${moneyStat('Đã hoàn thành', s.completedRevenue, 'Đơn đã giao thành công')}
+      ${moneyStat('Đang xử lý', s.pendingRevenue, 'Chờ xác nhận, đã xác nhận, đang giao')}
       ${statCard('Sản phẩm đã bán', num(s.unitsSold), 'Tính trên đơn hàng thực tế')}
     </div>
     ${
@@ -2812,10 +2812,26 @@ async function renderRevenue({ token, query, admin }) {
     }`;
 }
 
-function statCard(label, value, note = '') {
-  // --len: số ký tự để CSS tự giảm cỡ chữ khi con số dài (xem .stat strong)
+// Bề rộng con số tính theo em, font Montserrat với chữ số dạng bảng (tabular-nums):
+// chữ số 0,70em, dấu chấm/phẩy 0,21em, ký tự khác lấy rộng nhất 0,83em; cộng 0,3em khoảng trắng trước đơn vị
+function statWidth(text, unit) {
+  let em = unit ? 0.3 : 0;
+  for (const ch of text) em += /\d/.test(ch) ? 0.7 : ch === '.' || ch === ',' ? 0.21 : 0.83;
+  return (em * 1.04).toFixed(2); // chừa 4% cho sai số làm tròn
+}
+
+function statCard(label, value, note = '', unit = '') {
+  // --w: bề rộng con số theo em; --u: bề rộng đơn vị (cỡ cố định 12px) theo px.
+  // CSS lấy (bề rộng thẻ - --u) / --w làm cỡ chữ để số luôn vừa một dòng (xem .stat strong)
   const text = String(value);
-  return `<div class="stat"><span class="label">${esc(label)}</span><strong style="--len:${text.length}">${breakable(esc(text))}</strong>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const vars = `--w:${statWidth(text, unit)}${unit ? `;--u:${Math.ceil(unit.length * 0.83 * 12)}px` : ''}`;
+  const unitHtml = unit ? ` <span class="stat-unit">${esc(unit)}</span>` : '';
+  return `<div class="stat"><span class="label">${esc(label)}</span><strong style="${vars}" title="${esc(unit ? `${text} ${unit}` : text)}">${breakable(esc(text))}${unitHtml}</strong>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+}
+
+// Thẻ tổng tiền doanh thu: 1.234.567.890 VND
+function moneyStat(label, value, note = '') {
+  return statCard(label, num(Math.round(Number(value) || 0)), note, 'VND');
 }
 
 function statusTag(status) {
@@ -3074,11 +3090,11 @@ async function viewSell({ params: [id], token }) {
             </select>
           </div>
           <div class="field">
-            <label for="spPrice">Giá bán (₫) *</label>
+            <label for="spPrice">Giá bán (VND) *</label>
             <input class="input" id="spPrice" name="price" type="number" inputmode="numeric" min="1000" step="1" value="${product?.price ?? ''}" required>
           </div>
           <div class="field">
-            <label for="spOriginal">Giá gốc (₫)</label>
+            <label for="spOriginal">Giá gốc (VND)</label>
             <input class="input" id="spOriginal" name="originalPrice" type="number" inputmode="numeric" min="1000" step="1" value="${product?.original_price ?? ''}" placeholder="Để trống nếu không giảm giá">
             <span class="hint" id="spDiscount"></span>
           </div>
@@ -3316,7 +3332,7 @@ async function submitProduct(form, button) {
   if (state.sell?.uploading) error = 'Ảnh đang được tải lên, vui lòng đợi trong giây lát.';
   else if (d.name.length < 3) error = 'Tên sản phẩm phải từ 3 ký tự trở lên.';
   else if (!d.categoryId) error = 'Vui lòng chọn danh mục sản phẩm.';
-  else if (!Number.isInteger(d.price) || d.price < 1000) error = 'Giá bán phải là số nguyên từ 1.000 ₫.';
+  else if (!Number.isInteger(d.price) || d.price < 1000) error = 'Giá bán phải là số nguyên từ 1.000 VND.';
   else if (d.originalPrice !== null && (!Number.isInteger(d.originalPrice) || d.originalPrice < d.price))
     error = 'Giá gốc phải lớn hơn hoặc bằng giá bán.';
   else if (!Number.isInteger(d.stock) || d.stock < 0) error = 'Tồn kho phải là số nguyên không âm.';
@@ -3474,7 +3490,7 @@ const ADMIN_TABS = {
     panel.innerHTML = `
       ${head}
       <div class="stat-grid">
-        ${statCard('Doanh thu', money(s.revenue))}
+        ${moneyStat('Doanh thu', s.revenue)}
         ${statCard('Đơn hàng', num(s.orders.total), `${num(s.orders.byStatus.CREATED)} đơn chờ xác nhận`)}
         ${statCard('Sản phẩm', num(s.products.total), `${num(s.products.outOfStock)} sản phẩm hết hàng`)}
         ${statCard('Người dùng', num(s.users.total), `${num(s.users.admin)} quản trị · ${num(s.users.seller)} người bán · ${num(s.users.user)} người mua`)}

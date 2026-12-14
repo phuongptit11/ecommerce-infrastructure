@@ -4173,15 +4173,26 @@ select.input {
   container-type: inline-size;
 }
 
-/* Số ngắn giữ cỡ 26px; số dài (doanh thu hàng nghìn tỷ) thu nhỏ vừa bề rộng thẻ:
-   mỗi ký tự của font Montserrat rộng ~0,52em, lấy 0,56 cho dư; nhỏ nhất 18px,
-   vẫn không vừa thì xuống dòng tại dấu chấm phân cách (<wbr>) */
+/* Số ngắn giữ cỡ 26px; số dài (doanh thu hàng nghìn tỷ) thu nhỏ cho vừa đúng một dòng:
+   --w là bề rộng con số theo em (statCard tính sẵn, chữ số dạng bảng nên đo được chính xác),
+   --u là bề rộng đơn vị VND theo px; cỡ chữ = (bề rộng thẻ - --u) / --w, nhỏ nhất 13px;
+   quá dài nữa thì xuống dòng tại dấu chấm (<wbr>), không bao giờ tràn ra ngoài thẻ */
 .stat strong {
+  max-width: 100%;
   font-family: var(--font-display);
-  font-size: clamp(18px, calc(100cqi / (var(--len, 10) * 0.56)), 26px);
+  font-size: clamp(13px, calc((100cqi - var(--u, 0px)) / var(--w, 6)), 26px);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+/* Đơn vị tiền (VND) cỡ cố định như nhãn thẻ, không bị tách đôi khi xuống dòng */
+.stat-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .stat small {
