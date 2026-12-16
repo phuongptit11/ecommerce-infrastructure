@@ -6,27 +6,29 @@
 # Thực hiện: SV3 (Database) - Mạc Đức Dương
 # ==============================================================================
 
-set -e
+# pipefail: pg_dump lỗi thì dừng ngay. Thiếu nó, "pg_dump | gzip" vẫn báo thành công với file rỗng,
+# rồi bước 5 xóa các bản sao lưu cũ còn tốt.
+set -eo pipefail
 
 # 1. Nạp biến môi trường từ file .env (nếu có)
-#    Chỉ đọc 2 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
+#    Chỉ đọc 3 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
 #    làm lệnh export $(... | xargs) cũ báo lỗi và dừng script.
 if [ -f .env ]; then
-    for v in RENDER_DB_URL DATABASE_URL; do
+    for v in DATABASE_URL_UNPOOLED RENDER_DB_URL DATABASE_URL; do
         val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r')
         val=${val#\"}; val=${val%\"}
         [ -n "$val" ] && export "$v=$val"
     done
 fi
 
-# 2. Kiểm tra chuỗi kết nối Cloud Database (ưu tiên tham số đầu vào $1, rồi đến RENDER_DB_URL, rồi đến DATABASE_URL)
-CLOUD_DB_URL="${1:-${RENDER_DB_URL:-$DATABASE_URL}}"
+# 2. Kiểm tra chuỗi kết nối Cloud Database (ưu tiên tham số $1, rồi DATABASE_URL_UNPOOLED của Neon, RENDER_DB_URL, DATABASE_URL)
+CLOUD_DB_URL="${1:-${DATABASE_URL_UNPOOLED:-${RENDER_DB_URL:-$DATABASE_URL}}}"
 
 if [ -z "$CLOUD_DB_URL" ]; then
     echo "======================================================================"
     echo "LỖI: Chưa cấu hình chuỗi kết nối CSDL Render!"
     echo "Cách 1: Khai báo vào file .env:"
-    echo "  RENDER_DB_URL=\"postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require\""
+    echo "  DATABASE_URL_UNPOOLED=\"postgresql://USER:MAT_KHAU@HOST/DB?sslmode=require\""
     echo "Cách 2: Truyền trực tiếp URL vào tham số lệnh:"
     echo "  bash scripts/backup-cloud.sh \"postgresql://...\""
     echo "======================================================================"
@@ -46,7 +48,7 @@ BACKUP_DIR="./database/backups"
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 BACKUP_FILE="${BACKUP_DIR}/auramall_render_backup_${TIMESTAMP}.sql.gz"
 RETENTION_DAYS=7
-CONTAINER_NAME="ecommerce_database"
+PG_IMAGE="postgres:18-alpine" # pg_dump phải mới bằng hoặc hơn máy chủ (Neon đang chạy PostgreSQL 18)
 
 mkdir -p "$BACKUP_DIR"
 
@@ -54,12 +56,11 @@ echo ">>> [CLOUD BACKUP] Đang kết nối tới CSDL Render qua Internet..."
 echo ">>> Mục tiêu: Sao lưu toàn phần CSDL phục vụ website https://duytu205.id.vn"
 
 # 3. Thực thi pg_dump logic stream qua Docker container
-if docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
-    docker exec -i "$CONTAINER_NAME" \
-        pg_dump "$CLOUD_DB_URL" --clean --if-exists --no-owner | gzip > "$BACKUP_FILE"
-else
-    docker run --rm -i postgres:15-alpine \
-        pg_dump "$CLOUD_DB_URL" --clean --if-exists --no-owner | gzip > "$BACKUP_FILE"
+if ! docker run --rm -i "$PG_IMAGE" \
+    pg_dump "$CLOUD_DB_URL" --clean --if-exists --no-owner | gzip > "$BACKUP_FILE"; then
+    echo ">>> [LỖI] pg_dump thất bại. Đã xóa file dở, giữ nguyên các bản sao lưu cũ."
+    rm -f "$BACKUP_FILE"
+    exit 1
 fi
 
 # 4. Kiểm tra tính toàn vẹn (Validation)

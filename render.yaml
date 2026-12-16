@@ -1,17 +1,10 @@
 # Render Blueprint: đưa AuraMall lên mạng chạy 24/7, không cần bật máy.
 # Render Dashboard > New > Blueprint > chọn repo này. Render tạo:
-#   - auramall-db: PostgreSQL (tầng lưu trữ)
 #   - auramall:    Node.js phục vụ cả giao diện (frontend) lẫn API (thay vai trò Nginx + backend)
+# CSDL PostgreSQL nằm ở Neon (gói Free của Render xóa CSDL sau 30 ngày): tạo project trên neon.com, vùng Singapore,
+# rồi dán chuỗi kết nối vào biến DATABASE_URL của service auramall (tab Environment).
 # Lần khởi động đầu, scripts/init-cloud-db.js tự nạp schema.sql + seed.sql vào CSDL trống.
 # Tên miền riêng: service auramall > Settings > Custom Domains (xem README, mục Deploy lên Render).
-
-databases:
-  - name: auramall-db
-    databaseName: ecommerce_db
-    user: ecommerce_user
-    plan: free
-    region: singapore
-    postgresMajorVersion: "15"
 
 services:
   - type: web
@@ -27,10 +20,8 @@ services:
         value: "22"
       - key: SERVE_FRONTEND
         value: "true"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: auramall-db
-          property: connectionString
+      - key: DATABASE_URL # chuỗi kết nối Neon, nhập tay trong Render Dashboard, không ghi vào file này
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       # Các biến dưới đây Render hỏi khi tạo Blueprint (để trống nếu chưa dùng)

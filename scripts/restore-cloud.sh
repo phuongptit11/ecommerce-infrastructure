@@ -9,10 +9,10 @@
 set -e
 
 # 1. Nạp biến môi trường từ file .env (nếu có)
-#    Chỉ đọc 2 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
+#    Chỉ đọc 3 biến cần dùng: giá trị khác có dấu cách (vd MAIL_FROM=AuraMall <...>)
 #    làm lệnh export $(... | xargs) cũ báo lỗi và dừng script.
 if [ -f .env ]; then
-    for v in RENDER_DB_URL DATABASE_URL; do
+    for v in DATABASE_URL_UNPOOLED RENDER_DB_URL DATABASE_URL; do
         val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r')
         val=${val#\"}; val=${val%\"}
         [ -n "$val" ] && export "$v=$val"
@@ -20,7 +20,7 @@ if [ -f .env ]; then
 fi
 
 BACKUP_FILE="$1"
-CLOUD_DB_URL="${2:-${RENDER_DB_URL:-$DATABASE_URL}}"
+CLOUD_DB_URL="${2:-${DATABASE_URL_UNPOOLED:-${RENDER_DB_URL:-$DATABASE_URL}}}"
 
 # 2. Kiểm tra tham số đầu vào
 if [ -z "$BACKUP_FILE" ]; then
@@ -71,8 +71,9 @@ echo ">>> [CLOUD RESTORE] Đang giải nén luồng và nạp dữ liệu vào R
 
 CONTAINER_NAME="ecommerce_database"
 
-# 4. Thực thi nạp dữ liệu vào Cloud (lọc bỏ các câu lệnh yêu cầu quyền role postgres)
-FILTER_CMD="grep -vE '^(SET ROLE|ALTER[[:space:]]+.*OWNER[[:space:]]+TO[[:space:]]+postgres|ALTER[[:space:]]+DEFAULT[[:space:]]+PRIVILEGES[[:space:]]+FOR[[:space:]]+ROLE[[:space:]]+postgres)'"
+# 4. Thực thi nạp dữ liệu vào Cloud (lọc bỏ các câu lệnh yêu cầu quyền role postgres, và tham số pg_attver
+#    riêng của Render mà PostgreSQL ở nơi khác báo "unrecognized parameter")
+FILTER_CMD="grep -vE '^(SET ROLE|ALTER[[:space:]]+.*OWNER[[:space:]]+TO[[:space:]]+postgres|ALTER[[:space:]]+DEFAULT[[:space:]]+PRIVILEGES[[:space:]]+FOR[[:space:]]+ROLE[[:space:]]+postgres|ALTER TABLE ONLY [^ ]+ ALTER COLUMN [^ ]+ SET [(]pg_attver=)'"
 
 if docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     if [[ "$BACKUP_FILE" == *.gz ]]; then

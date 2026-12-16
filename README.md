@@ -37,7 +37,7 @@ Hệ thống mô phỏng kiến trúc hạ tầng TMĐT phân vùng mạng 3 t�
 | **Ảo hóa & Đóng gói** | Docker Engine & Docker Compose | `Docker 24+` / `Compose v2` | Cô lập mạng (`public_net`, `private_net`), quản lý volume, scale-out service. |
 | **Kiểm thử hiệu năng** | Grafana k6 | `v0.50+` | Đo tải 3 mức (20 VUs, 100 VUs, 200 VUs) với tác vụ Đọc danh mục và Ghi đơn hàng. |
 | **Hạ tầng Mạng Cloud** | Cloudflare Tunnel (`cloudflared`) | `2026.12.0` | Kết nối tunnel bảo mật ra Internet qua tên miền riêng kèm SSL/TLS 1.3 miễn phí. |
-| **Nền tảng Cloud 24/7** | Render Cloud | Singapore Region | Web Service và Managed PostgreSQL Cloud phục vụ website hoạt động liên tục 24/7. |
+| **Nền tảng Cloud 24/7** | Render Cloud | Singapore Region | Web Service phục vụ website 24/7, kết nối CSDL PostgreSQL 18 trên Neon (Singapore). |
 
 ---
 
@@ -98,7 +98,7 @@ Phương án này giúp website hoạt động trực tuyến 24/7 với **HTTPS
 **Cơ chế hoạt động:**
 1. **Cloudflare Tunnel & DNS Edge:** Tên miền `duytu205.id.vn` được ủy quyền qua Cloudflare DNS, thiết lập SSL/TLS Full/Strict và kết nối bảo mật Edge CDN giúp tăng tốc truy cập toàn cầu.
 2. **Hạ tầng Cloud 24/7:**
-   - Dịch vụ Web Service và Database PostgreSQL được vận hành trên hạ tầng đám mây (Render Cloud - Region Singapore) thông qua cấu hình [render.yaml](render.yaml).
+   - Dịch vụ Web Service chạy trên Render Cloud (Region Singapore) theo cấu hình [render.yaml](render.yaml); CSDL PostgreSQL nằm trên Neon (Singapore), chuỗi kết nối nhập ở biến `DATABASE_URL` trong Render Dashboard.
    - Tệp [scripts/init-cloud-db.js](scripts/init-cloud-db.js) tự động khởi tạo cấu trúc 8 bảng (`schema.sql`) và dữ liệu mẫu (`seed.sql`).
 3. **Khi cần chạy Tunnel trực tiếp từ máy cục bộ (Tùy chọn):**
    - Tên miền gốc `duytu205.id.vn` đang trỏ về bản trên Render, nên bản chạy trên máy dùng một tên miền con riêng, ví dụ `shop.duytu205.id.vn`. Hai bản dùng hai CSDL khác nhau (CSDL trên Render và container `ecommerce_database`), dữ liệu không tự đồng bộ.

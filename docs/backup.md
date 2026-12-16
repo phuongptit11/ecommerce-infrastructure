@@ -82,6 +82,8 @@ Trong quản trị hạ tầng và an toàn thông tin, bài kiểm thử KT3 b�
 
 ## 3. CÁCH KẾT NỐI VÀ CẤU HÌNH CSDL CLOUD RENDER
 
+> **Cập nhật 16/12/2026:** CSDL Render bên dưới đã hết hạn gói Free. Website hiện dùng CSDL trên Neon; chuỗi kết nối nằm trong `.env` (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`), không ghi mật khẩu vào tài liệu.
+
 Để Sinh viên 3 (hoặc bất kỳ thành viên nào trong nhóm) có thể quản trị, truy vấn, sao lưu và phục hồi CSDL Render đang phục vụ website `https://duytu205.id.vn`, nhóm sử dụng chuỗi kết nối ngoại vi **External Database URL**.
 
 ### 3.1. Thông tin kết nối CSDL Render của dự án
@@ -89,17 +91,17 @@ Trong quản trị hạ tầng và an toàn thông tin, bài kiểm thử KT3 b�
 * **Host Address:** `dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com`
 * **Port:** `5432`
 * **User:** `ecommerce_user`
-* **Password:** `A08US2EWaow9aP9kPOTFBoxmicrfRfle`
+* **Password:** `<MAT_KHAU>`
 * **Database Name:** `ecommerce_db_eq41`
 * **Chuỗi kết nối External Database URL chuẩn SSL:**
   ```text
-  postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require
+  postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require
   ```
 
 ### 3.2. Cấu hình biến môi trường vào tệp `.env`
 Mở file `.env` tại thư mục gốc `d:\ecommerce-infrastructure` và thêm biến sau:
 ```env
-RENDER_DB_URL="postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require"
+RENDER_DB_URL="postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require"
 ```
 
 ### 3.3. Các cách kết nối trực tiếp vào CSDL Render từ máy tính của SV3
@@ -108,10 +110,10 @@ RENDER_DB_URL="postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-
 *(Không cần cài đặt PostgreSQL hay psql lên hệ điều hành Windows host)*
 ```powershell
 # 1. Truy vấn nhanh 3 đơn hàng mới nhất trên Render:
-docker exec -i ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT id, order_code, final_total, created_at FROM orders ORDER BY id DESC LIMIT 3;"
+docker exec -i ecommerce_database psql "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT id, order_code, final_total, created_at FROM orders ORDER BY id DESC LIMIT 3;"
 
 # 2. Mở phiên làm việc dòng lệnh tương tác trực tiếp (Interactive psql):
-docker exec -it ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require"
+docker exec -it ecommerce_database psql "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require"
 ```
 
 #### Cách B: Kết nối bằng công cụ giao diện DBeaver / pgAdmin (GUI)
@@ -119,13 +121,13 @@ docker exec -it ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow
 * **Port:** `5432`
 * **Database:** `ecommerce_db_eq41`
 * **Username:** `ecommerce_user`
-* **Password:** `A08US2EWaow9aP9kPOTFBoxmicrfRfle`
+* **Password:** `<MAT_KHAU>`
 * **SSL Settings:** Tab SSL $\rightarrow$ Tích chọn *Use SSL* $\rightarrow$ SSL Mode: *require* (hoặc *verify-ca*).
 
 #### Cách C: Lệnh 1 dòng đồng bộ toàn bộ CSDL Render về Docker Local (Cloud-to-Local Sync)
 Nếu muốn đồng bộ ngay lập tức đơn hàng mới đặt ở KT1 trên web `duytu205.id.vn` vào Docker máy mình:
 ```powershell
-docker exec -i ecommerce_database pg_dump "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" --clean --if-exists --no-owner | docker exec -i ecommerce_database psql -U ecommerce_user -d ecommerce_db
+docker exec -i ecommerce_database pg_dump "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" --clean --if-exists --no-owner | docker exec -i ecommerce_database psql -U ecommerce_user -d ecommerce_db
 ```
 *Lệnh này giúp Docker local có dữ liệu khớp 100% với website thật `duytu205.id.vn`, giải quyết triệt để vấn đề lệch dữ liệu giữa KT1 và KT3!*
 
@@ -160,7 +162,7 @@ Nhóm hỗ trợ 2 kịch bản thực nghiệm chuẩn xác:
 
 1. **Bước 1: Kiểm tra 3 đơn hàng mới nhất trên Render (Xác nhận đơn hàng vừa đặt ở KT1):**
    ```powershell
-   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT id, order_code, final_total, created_at FROM orders ORDER BY id DESC LIMIT 3;"
+   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT id, order_code, final_total, created_at FROM orders ORDER BY id DESC LIMIT 3;"
    ```
    *Kết quả Terminal:*
    ```text
@@ -188,11 +190,11 @@ Nhóm hỗ trợ 2 kịch bản thực nghiệm chuẩn xác:
 3. **Bước 3: Giả lập thảm họa xóa sạch đơn hàng:**
    *Xóa sạch bảng đơn hàng và các chi tiết liên kết bằng `TRUNCATE CASCADE`:*
    ```powershell
-   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "TRUNCATE TABLE order_items, orders CASCADE;"
+   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "TRUNCATE TABLE order_items, orders CASCADE;"
    ```
    *Kiểm tra số lượng đơn hàng trên Render:*
    ```powershell
-   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT COUNT(*) FROM orders;"
+   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT COUNT(*) FROM orders;"
    ```
    *Kết quả Terminal:*
    ```text
@@ -224,7 +226,7 @@ Nhóm hỗ trợ 2 kịch bản thực nghiệm chuẩn xác:
 5. **Bước 5: Đối soát phục hồi (Data Integrity & Verification):**
    *Kiểm tra lại 3 đơn hàng trên CSDL Render qua Terminal:*
    ```powershell
-   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:A08US2EWaow9aP9kPOTFBoxmicrfRfle@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT id, order_code, final_total, created_at FROM orders ORDER BY id DESC LIMIT 3;"
+   docker exec -i ecommerce_database psql "postgresql://ecommerce_user:<MAT_KHAU>@dpg-dbstvaoae00c73934arg-a.singapore-postgres.render.com/ecommerce_db_eq41?sslmode=require" -c "SELECT id, order_code, final_total, created_at FROM orders ORDER BY id DESC LIMIT 3;"
    ```
    *Kết quả Terminal:*
    ```text
