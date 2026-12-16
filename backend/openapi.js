@@ -465,7 +465,8 @@ module.exports = {
         summary: 'Đăng nhập / đăng ký bằng Google',
         description:
           'Gửi `credential` (ID token) nhận từ nút "Sign in with Google". Backend kiểm tra chữ ký RS256 theo khóa công khai của Google, ' +
-          '`aud` = GOOGLE_CLIENT_ID, hạn dùng và email đã xác minh. Email đã có tài khoản thì liên kết vào tài khoản đó, chưa có thì tạo mới (không mật khẩu).',
+          '`aud` = GOOGLE_CLIENT_ID, hạn dùng và email đã xác minh. Email đã có tài khoản thì liên kết vào tài khoản đó ' +
+          '(mật khẩu và các phiên đăng nhập cũ hết hiệu lực), chưa có thì tạo mới (không mật khẩu).',
         requestBody: {
           required: true,
           content: json(

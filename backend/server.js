@@ -819,7 +819,7 @@ app.post('/api/auth/google', async (req, res) => {
   }
   const google = await verifyGoogleIdToken(credential);
   const email = String(google.email).toLowerCase();
-  const columns = 'id, username, email, phone, gender, birthday, avatar_url, role, google_sub';
+  const columns = 'id, username, email, phone, gender, birthday, avatar_url, role, google_sub, password_hash';
 
   let result = await pool.query(
     `SELECT ${columns} FROM users WHERE google_sub = $1 OR email = $2
@@ -828,16 +828,23 @@ app.post('/api/auth/google', async (req, res) => {
   );
   let user = result.rows[0];
   let created = false;
+  let message = 'Đăng nhập thành công!';
 
   if (user && user.google_sub && user.google_sub !== google.sub) {
     throw new HttpError(409, 'Email này đã liên kết với một tài khoản Google khác.');
   }
   if (user && !user.google_sub) {
-    // Email đã đăng ký bằng mật khẩu: Google đã xác minh email nên liên kết vào tài khoản đó
-    result = await pool.query(`UPDATE users SET google_sub = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING ${columns}`, [
-      google.sub,
-      user.id,
-    ]);
+    // Email đã đăng ký bằng mật khẩu: Google đã xác minh email nên liên kết vào tài khoản đó.
+    // Lúc đăng ký không xác minh email nên người đặt mật khẩu có thể không phải chủ email: bỏ mật khẩu cũ
+    // và đăng xuất các phiên cũ, nếu không người đó vẫn vào được tài khoản của chủ email
+    if (user.password_hash) {
+      message = 'Đã liên kết Google. Mật khẩu cũ không còn dùng được, bạn có thể đặt mật khẩu mới trong trang Tài khoản.';
+    }
+    result = await pool.query(
+      `UPDATE users SET google_sub = $1, password_hash = NULL, password_changed_at = $2, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3 RETURNING ${columns}`,
+      [google.sub, new Date(), user.id]
+    );
     user = result.rows[0];
   } else if (!user) {
     result = await pool.query(
@@ -848,12 +855,13 @@ app.post('/api/auth/google', async (req, res) => {
     );
     user = result.rows[0];
     created = true;
+    message = 'Đã tạo tài khoản bằng Google!';
   }
 
   const token = generateToken({ userId: user.id, username: user.username }, 86400 * 30);
   res.status(created ? 201 : 200).json({
     status: 'success',
-    message: created ? 'Đã tạo tài khoản bằng Google!' : 'Đăng nhập thành công!',
+    message,
     token,
     user: authUser(user),
   });

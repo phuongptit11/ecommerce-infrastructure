@@ -25,15 +25,15 @@ if (!/test/i.test(dbName)) {
   );
 }
 
-// Cấu hình cho server.js trước khi nạp: CSDL test, khóa JWT ngẫu nhiên, tắt gửi email và đăng nhập Google
+// Cấu hình cho server.js trước khi nạp: CSDL test, khóa JWT ngẫu nhiên, tắt gửi email, đăng nhập Google bằng khóa giả
 const JWT_SECRET = crypto.randomBytes(32).toString('hex');
+const GOOGLE_CLIENT_ID = 'test.apps.googleusercontent.com';
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 process.env.JWT_SECRET = JWT_SECRET;
 for (const key of [
   'POSTGRES_URL',
   'SERVE_FRONTEND',
-  'GOOGLE_CLIENT_ID',
   'SMTP_HOST',
   'BREVO_API_KEY',
   'GMAIL_CLIENT_ID',
@@ -41,6 +41,29 @@ for (const key of [
   'GMAIL_REFRESH_TOKEN',
 ]) {
   delete process.env[key];
+}
+process.env.GOOGLE_CLIENT_ID = GOOGLE_CLIENT_ID;
+
+// Đóng vai Google: server.js tải khóa công khai của Google thì trả khóa do bộ test tạo, các địa chỉ khác gọi bình thường
+const googleKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const realFetch = globalThis.fetch;
+globalThis.fetch = (url, options) =>
+  String(url) === 'https://www.googleapis.com/oauth2/v3/certs'
+    ? Promise.resolve(Response.json({ keys: [{ ...googleKeys.publicKey.export({ format: 'jwk' }), kid: 'ci' }] }))
+    : realFetch(url, options);
+
+// ID token giống token nút "Sign in with Google" trả về
+function googleCredential(claims, privateKey = googleKeys.privateKey) {
+  const encode = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const payload = {
+    iss: 'https://accounts.google.com',
+    aud: GOOGLE_CLIENT_ID,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    email_verified: true,
+    ...claims,
+  };
+  const unsigned = `${encode({ alg: 'RS256', kid: 'ci' })}.${encode(payload)}`;
+  return `${unsigned}.${crypto.sign('RSA-SHA256', Buffer.from(unsigned), privateKey).toString('base64url')}`;
 }
 
 const DATABASE_DIR = path.join(__dirname, '..', '..', 'database');
@@ -308,6 +331,49 @@ describe('Xác thực', () => {
     expectStatus(await api('GET', '/api/auth/me', { token: stolen }), 401);
     expectStatus(await api('GET', '/api/auth/me', { token: reset.token }), 200);
     expectStatus(await api('POST', '/api/auth/reset-password', { body }), 400); // liên kết chỉ dùng một lần
+  });
+});
+
+describe('Đăng nhập Google', () => {
+  const google = (claims, key) => api('POST', '/api/auth/google', { body: { credential: googleCredential(claims, key) } });
+
+  it('email chưa có thì tạo tài khoản, lần sau vào đúng tài khoản đó', async () => {
+    const claims = { sub: 'g-new', email: 'google.moi@test.local' };
+    const created = expectStatus(await google(claims), 201);
+    const again = expectStatus(await google(claims), 200);
+    assert.equal(again.user.id, created.user.id);
+    assert.equal(again.user.password_hash, undefined);
+  });
+
+  it('liên kết vào tài khoản có sẵn: mật khẩu và phiên của người đăng ký trước hết hiệu lực', async () => {
+    // Người lạ đăng ký trước bằng email của người khác (lúc đăng ký không xác minh email)
+    const stranger = await register('ci_hijack');
+    const now = Math.floor(Date.now() / 1000);
+    const oldSession = signToken({ userId: stranger.id, username: 'ci_hijack', iat: now - 60, exp: now + 3600 }, JWT_SECRET);
+    expectStatus(await api('GET', '/api/auth/me', { token: oldSession }), 200);
+
+    const claims = { sub: 'g-owner', email: 'ci_hijack@test.local' };
+    const owner = expectStatus(await google(claims), 200);
+    assert.equal(owner.user.id, stranger.id);
+    assert.match(owner.message, /Mật khẩu cũ không còn dùng được/);
+    expectStatus(await api('POST', '/api/auth/login', { body: { login: 'ci_hijack', password: 'Secret123' } }), 401);
+    expectStatus(await api('GET', '/api/auth/me', { token: oldSession }), 401);
+
+    // Chủ email dùng bình thường, đặt mật khẩu mới thì lần đăng nhập Google sau không xóa mật khẩu đó
+    const body = { newPassword: 'Secret456', confirmPassword: 'Secret456' };
+    expectStatus(await api('PUT', '/api/auth/password', { token: owner.token, body }), 200);
+    assert.equal(expectStatus(await google(claims), 200).message, 'Đăng nhập thành công!');
+    expectStatus(await api('POST', '/api/auth/login', { body: { login: 'ci_hijack', password: 'Secret456' } }), 200);
+  });
+
+  it('từ chối token ký sai khóa, sai ứng dụng, hết hạn hoặc email chưa xác minh', async () => {
+    const claims = { sub: 'g-bad', email: 'google.xau@test.local' };
+    const otherKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+    expectStatus(await google(claims, otherKey), 401);
+    expectStatus(await google({ ...claims, aud: 'ung-dung-khac' }), 401);
+    expectStatus(await google({ ...claims, exp: 1 }), 401);
+    expectStatus(await google({ ...claims, email_verified: false }), 400);
+    expectStatus(await google({ sub: 'g-khac', email: 'ci_hijack@test.local' }), 409); // email đã liên kết Google khác
   });
 });
 

@@ -1,0 +1,56 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{muc_tai:1_20VU}
+    ✓ 'p(95)<1500' p(95)=8.95ms
+
+    http_req_duration{muc_tai:2_100VU}
+    ✓ 'p(95)<1500' p(95)=8.52ms
+
+    http_req_duration{muc_tai:3_300VU}
+    ✓ 'p(95)<1500' p(95)=148.74ms
+
+    http_req_failed{muc_tai:1_20VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc_tai:2_100VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc_tai:3_300VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 70562   704.44958/s
+    checks_succeeded...: 100.00% 70562 out of 70562
+    checks_failed......: 0.00%   0 out of 70562
+
+    ✓ đặt hàng thành công (201) hoặc hết hàng (409)
+    ✓ thời gian phản hồi < 1000ms
+
+    HTTP
+    http_req_duration..............: avg=41.59ms  min=2.85ms   med=12.13ms  max=460.83ms p(90)=110.52ms p(95)=136.21ms
+      { expected_response:true }...: avg=41.59ms  min=2.85ms   med=12.13ms  max=460.83ms p(90)=110.52ms p(95)=136.21ms
+      { muc_tai:1_20VU }...........: avg=6.73ms   min=3.92ms   med=6.47ms   max=27.41ms  p(90)=7.93ms   p(95)=8.95ms  
+      { muc_tai:2_100VU }..........: avg=6.22ms   min=2.91ms   med=5.84ms   max=63.33ms  p(90)=7.56ms   p(95)=8.52ms  
+      { muc_tai:3_300VU }..........: avg=55.33ms  min=2.85ms   med=40.17ms  max=460.83ms p(90)=122.36ms p(95)=148.74ms
+    http_req_failed................: 0.00%  0 out of 35281
+      { muc_tai:1_20VU }...........: 0.00%  0 out of 1648
+      { muc_tai:2_100VU }..........: 0.00%  0 out of 8237
+      { muc_tai:3_300VU }..........: 0.00%  0 out of 25396
+    http_reqs......................: 35281  352.22479/s
+
+    EXECUTION
+    iteration_duration.............: avg=342.55ms min=104.88ms med=342.74ms max=887ms    p(90)=502.99ms p(95)=542.09ms
+    iterations.....................: 35281  352.22479/s
+    vus............................: 5      min=2          max=300
+    vus_max........................: 400    min=400        max=400
+
+    NETWORK
+    data_received..................: 54 MB  536 kB/s
+    data_sent......................: 5.7 MB 57 kB/s
+
+
+

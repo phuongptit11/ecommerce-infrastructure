@@ -39,7 +39,7 @@ Dựa trên tiêu chuẩn trải nghiệm người dùng web (UX) và đặc th�
 | **4** | [spike-test.js](file:///d:/ecommerce-infrastructure/loadtest/spike-test.js) | **Đột biến Flash Sale (Spike)** | 10 VU $\rightarrow$ tăng sốc **400 VU trong 3s** $\rightarrow$ rút về 10 VU | Mô phỏng giờ mở bán 00:00 và đo tốc độ tự hồi phục (Self-healing). |
 | **5** | [stress-breakpoint.js](file:///d:/ecommerce-infrastructure/loadtest/stress-breakpoint.js)| **Tìm điểm sập (Breakpoint)** | Bậc thang liên tục: 100 $\rightarrow$ 200 $\rightarrow$ 400 $\rightarrow$ 600 VU (65 giây) | Tìm ngưỡng người dùng tối đa trước khi sập và xác định Điểm bão hòa thông lượng. |
 | **6** | [soak-endurance.js](file:///d:/ecommerce-infrastructure/loadtest/soak-endurance.js) | **Sức bền dài hạn (Soak Test)** | Duy trì ổn định 80 VU liên tục trong **5 phút** (300 giây) | Phát hiện lỗi ngầm như rò rỉ bộ nhớ (Memory Leak) hoặc tràn Connection Pool. |
-| **7** | [auth-stress.js](file:///d:/ecommerce-infrastructure/loadtest/auth-stress.js) | **Tải xác thực (Auth Stress)** | 2 mức tải đăng nhập: 20 VU $\rightarrow$ 100 VU (40 giây) | Kiểm tra lớp bảo vệ đầu vào (Input Validation) và tải băm mật khẩu `bcrypt`. |
+| **7** | [auth-stress.js](file:///d:/ecommerce-infrastructure/loadtest/auth-stress.js) | **Tải xác thực (Auth Stress)** | 2 mức tải đăng nhập: 20 VU $\rightarrow$ 100 VU (40 giây) | Kiểm tra lớp bảo vệ đầu vào (Input Validation) và tải băm mật khẩu `PBKDF2-SHA512`. |
 
 ---
 
@@ -74,6 +74,9 @@ k6 version
 ---
 
 ## 4. HƯỚNG DẪN CHẠY CHUỖI 7 KỊCH BẢN TỰ ĐỘNG HÓA
+
+> [!WARNING]
+> Không đặt `BASE_URL` thì kịch bản chạy thẳng vào website thật `https://duytu205.id.vn`. Các bài có ghi (`ecommerce`, `test-write`, `spike-test`) tạo hàng nghìn đơn hàng thật, trừ tồn kho thật và tốn hạn mức miễn phí của Neon. Nên chạy trên Docker: `docker compose up -d --build --scale backend=3 --wait` rồi dùng `-e BASE_URL=http://localhost`.
 
 ### 4.1. Mã lệnh PowerShell tự động (Dành cho Windows)
 Mở PowerShell tại thư mục gốc của dự án (`d:\ecommerce-infrastructure`), sau đó sao chép và dán toàn bộ khối lệnh dưới đây:
@@ -163,8 +166,8 @@ k6 run -e BASE_URL=https://duytu205.id.vn loadtest/test-write.js
 * **Kỳ vọng kết quả:**
   * Thông lượng: $\approx 65 - 70$ req/s.
   * Độ trễ $p(95)$: 20 VU $\approx 150-250ms$; 100 VU $\approx 1.0-1.4s$; 300 VU $\approx 4.5-5.5s$.
-  * Tỷ lệ phản hồi ngoài mã 201: Dao động khoảng **`11% - 16%`**.
-  * **Giải thích số liệu:** Tỷ lệ từ chối này là phản hồi nghiệp vụ hợp lệ (mã 400 hoặc 409) do sản phẩm mẫu hết hàng trong kho, **không phải lỗi sập máy chủ 500 hay 502**. Điều này chứng minh cơ chế khóa dòng của PostgreSQL bảo vệ toàn vẹn kho hàng triệt để, không bán âm kho!
+  * `http_req_failed`: **`0.00%`**. Kịch bản đã tính mã 400/409 (hết hàng) là phản hồi hợp lệ, nên nếu chỉ số này khác 0 thì đó là **lỗi máy chủ thật**, cần xem log backend.
+  * **Đính chính:** Bản cũ của tài liệu này giải thích tỷ lệ 11% - 16% là "từ chối hợp lệ do hết hàng". Điều đó không đúng: đó là lỗi 500 do trùng mã đơn hàng, đã sửa ngày 16/12/2026 (xem mục 6.2).
 
 ### 5.3. Lệnh 3: Xác định Điểm suy giảm hiệu năng & Điểm sập (Stress & Breakpoint)
 ```powershell
@@ -188,17 +191,58 @@ k6 run -e BASE_URL=https://duytu205.id.vn loadtest/spike-test.js
 
 ## 6. BẢNG TỔNG HỢP SỐ LIỆU THỰC NGHIỆM ĐỊNH LƯỢNG (7 KỊCH BẢN)
 
-Dưới đây là bảng số liệu đo đạc thực tế chính thức thu được từ hệ thống triển khai tại `https://duytu205.id.vn`:
+### 6.1. Đo trên website thật (tháng 11/2026, trước khi sửa lỗi trùng mã đơn)
+
+Số liệu thu được từ hệ thống triển khai tại `https://duytu205.id.vn` (Render, 1 bản sao backend):
 
 | Kịch bản kiểm thử | Tổng Request | Thông lượng (RPS) | Độ trễ p(95) | Tỷ lệ lỗi kỹ thuật | Đánh giá nghiệm thu SLA |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **1. ecommerce.js** | 6.772 | 67,43 req/s | 20VU: 326ms \| 100VU: 1.47s \| 300VU: 5.43s | 2,25% | Đạt chuẩn SLA tại 20 & 100 VU. Lỗi do logic hết hàng ngẫu nhiên. |
+| **1. ecommerce.js** | 6.772 | 67,43 req/s | 20VU: 326ms \| 100VU: 1.47s \| 300VU: 5.43s | 2,25% | Đạt chuẩn SLA tại 20 & 100 VU. Lỗi do **trùng mã đơn** (mục 6.2), không phải do hết hàng. |
 | **2. test-read.js** | 7.438 | 74,14 req/s | 20VU: 233ms \| 100VU: 1.04s \| 300VU: 3.53s | **0,00%** | **Tuyệt đối ổn định**. Bị nghẽn băng thông do tải 60 MB JSON ở 300 VU. |
-| **3. test-write.js** | 6.950 | 69,28 req/s | 20VU: 153ms \| 100VU: 1.09s \| 300VU: 5.05s | 13,22% | **Khóa dòng ACID an toàn, không bán âm**. 13% là từ chối 400/409 hợp lệ. |
-| **4. spike-test.js** | 3.274 | 56,21 req/s | Đỉnh sốc: 4,49s $\rightarrow$ Hồi phục: **104ms** | 1,19% | **Tự hồi phục tức thì (Self-healing)** sau cú sốc tăng tải gấp 40 lần. |
+| **3. test-write.js** | 6.950 | 69,28 req/s | 20VU: 153ms \| 100VU: 1.09s \| 300VU: 5.05s | 13,22% | **Không đạt SLA lỗi < 5%**: 919 lỗi máy chủ, trong đó 854 lỗi do **trùng mã đơn** (mục 6.2). Kho không bị bán âm. |
+| **4. spike-test.js** | 3.274 | 56,21 req/s | Đỉnh sốc: 4,49s $\rightarrow$ Hồi phục: **104ms** | 1,19% | **Tự hồi phục tức thì (Self-healing)** sau cú sốc tăng tải gấp 40 lần. 39 lỗi do **trùng mã đơn** (mục 6.2). |
 | **5. stress-breakpoint.js** | 5.612 | 85,96 req/s | 100VU: mượt $\rightarrow$ 400VU: đỉnh $\rightarrow$ 600VU: 8.73s | **0,00%** | **Saturation Point = 400 VU**; **Breaking Point > 600 VU** (0% crash). |
 | **6. soak-endurance.js** | **28.371** | 94,32 req/s | $p(95) = 677ms$ (suốt 5 phút liên tục) | **0,00%** | **Không rò rỉ bộ nhớ (No Memory Leak)**, Connection Pool giải phóng sạch. |
-| **7. auth-stress.js** | 3.930 | 96,73 req/s | $p(95) = 255ms$ (avg = 114ms) | 0,00% | Input Validation chặn request sai định dạng, bảo vệ an toàn CPU. |
+| **7. auth-stress.js** | 3.930 | 96,73 req/s | $p(95) = 255ms$ (avg = 114ms) | **100%** | **Kết quả không dùng được**: kịch bản gửi sai tên trường (`identifier` thay vì `login`) nên mọi request bị từ chối mã 400, chưa tới bước băm mật khẩu. Kết quả đúng ở mục 6.3. |
+
+Dòng 1 là một đợt chạy không còn file kết quả gốc; file `ket-qua-ecommerce.txt` trong repo là đợt chạy sau đó (7.080 request, 0,12% lỗi).
+
+### 6.2. Lỗi phát hiện nhờ đo tải: trùng mã đơn hàng
+
+* **Hiện tượng:** Càng nhiều đơn trong ngày thì tỷ lệ đặt hàng lỗi 500 càng cao. Tối 29/11/2026, khi trong ngày đã có hơn 35.000 đơn, hơn một nửa số lượt đặt hàng trên website bị lỗi.
+* **Nguyên nhân:** Mã đơn có dạng `AUR-<ngày>-<4 ký tự hex>` nên mỗi ngày chỉ có 65.536 mã. Mã sinh ngẫu nhiên trùng với đơn đã có thì PostgreSQL từ chối (`orders_order_code_key`) và backend trả lỗi 500.
+* **Bằng chứng trên website thật:** Mỗi lần ghi đơn lỗi làm mất một số `id` trong bảng `orders`, còn đơn bị từ chối vì hết hàng thì không. Số `id` bị trống trong bản sao lưu ngày 01/12/2026 khớp với số lỗi k6 ghi nhận ở từng mức 20 / 100 / 300 VU:
+
+| File kết quả gốc | Lỗi k6 ghi nhận | Số `id` bị trống | Thời điểm chạy |
+| :--- | :---: | :---: | :---: |
+| `ket-qua-test-write.txt` | 9 / 28 / 67 = 104 | 9 / 28 / 67 = **104** | 19/11 22:28 |
+| `ket-qua-ecommerce.txt` | 0 / 1 / 8 = 9 | 0 / 1 / 8 = **9** | 19/11 22:23 |
+| `ket-qua-spike-test.txt` | 39 | **39** | 19/11 22:53 |
+| `ket-qua-write.txt` (13,22%) | 203 / 300 / 416 = 919 | 203 / 293 / 358 = **854** | 16/11 23:49 |
+
+  Riêng đợt 16/11 còn 65 lỗi chưa xác định được nguyên nhân vì không còn log của thời điểm đó.
+* **Cách sửa:** Phần ngẫu nhiên tăng từ 4 lên 10 ký tự hex (khoảng 1.100 tỷ mã mỗi ngày), kèm test tự động trong `backend/test/api.test.js`.
+* **Kiểm chứng:** Chạy cùng kịch bản `test-write.js` trên cùng một máy, tồn kho đặt lớn để không hết hàng:
+
+| Phiên bản backend | Tổng Request | Tỷ lệ lỗi ở 20 / 100 / 300 VU | Tổng lỗi |
+| :--- | :---: | :---: | :---: |
+| Trước khi sửa (`33ac540`) | 33.314 | 1,10% / 8,18% / 27,25% | 7.086 (21,27%), tất cả là lỗi trùng mã đơn |
+| Sau khi sửa | 35.281 | 0% / 0% / 0% | **0** |
+
+### 6.3. Đo lại sau khi sửa (16/12/2026, Docker Compose trên một máy)
+
+Môi trường: AMD Ryzen 7 7435HS (8 nhân, 16 luồng), RAM 16 GB, Docker Desktop trên Windows 11; Nginx + 3 bản sao backend + PostgreSQL 15; k6 chạy trên cùng máy. **Không so sánh trực tiếp độ trễ và thông lượng với mục 6.1**, vì ở đây không đi qua Internet và cấu hình máy khác Render. Kết quả gốc: [loadtest/test-result/docker-2026-12-16/](../loadtest/test-result/docker-2026-12-16/).
+
+| Kịch bản kiểm thử | Tổng Request | Thông lượng (RPS) | Độ trễ p(95) | Tỷ lệ lỗi | Ghi chú |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **1. ecommerce.js** | 39.398 | 393,03 req/s | 20VU: 9,9ms \| 100VU: 8,1ms \| 300VU: 17,2ms | **0,00%** | 7.919 đơn được tạo. |
+| **2. test-read.js** | 39.347 | 392,43 req/s | 20VU: 5,8ms \| 100VU: 6,0ms \| 300VU: 12,8ms | **0,00%** | |
+| **3a. test-write.js** (tồn kho lớn) | 35.281 | 352,22 req/s | 20VU: 9,0ms \| 100VU: 8,5ms \| 300VU: 148,7ms | **0,00%** | Cả 35.281 đơn đều được tạo. |
+| **3b. test-write.js** (tồn kho mẫu: 813) | 39.465 | 393,65 req/s | 20VU: 19,3ms \| 100VU: 5,6ms \| 300VU: 9,9ms | **0,00%** | Bán đúng **813** đơn, 38.652 yêu cầu còn lại nhận mã 409, **kho không âm**. |
+| **4. spike-test.js** | 17.777 | 305,42 req/s | Trước: 11,0ms \| Đỉnh 400VU: 969,7ms \| Hồi phục: 22,4ms | **0,00%** | |
+| **5. stress-breakpoint.js** | 53.787 | 889,37 req/s | 386,3ms | 0,95% | 516 kết nối ở nấc 400 và 600 VU bị cổng của Docker Desktop trên Windows từ chối, chưa tới Nginx. Mọi request tới được Nginx đều trả 200. |
+| **6. soak-endurance.js** | 47.573 | 158,31 req/s | 6,1ms (suốt 5 phút liên tục) | **0,00%** | RAM mỗi bản sao backend sau khi chạy: 63 - 67 MiB. |
+| **7. auth-stress.js** | 4.745 | 117,14 req/s | 20VU: 11,8ms \| 100VU: 13,7ms | **0,00%** | Kịch bản đã sửa; cả 4.745 lượt đăng nhập đều thành công (mã 200). |
 
 ---
 
@@ -212,7 +256,8 @@ Hãy sử dụng bảng mẫu câu thuyết minh tự tin, chuyên nghiệp dư�
 | :--- | :--- | :--- |
 | **Thông lượng RPS dao động**<br>*(Ví dụ: 68 req/s hoặc 78 req/s thay vì 74 req/s)* | Biến thiên độ trễ mạng Internet tại thời điểm bấm máy. | *"Thông lượng đo trực tiếp đạt khoảng 72 req/s, dao động nhẹ vài phần trăm so với lần đo trước do điều kiện mạng Internet, nhưng hệ thống vẫn duy trì xử lý cực kỳ ổn định."* |
 | **Độ trễ p(95) ở 100 VU tăng nhẹ**<br>*(Ví dụ: 1.25s thay vì 1.04s)* | Máy chủ Render chia sẻ CPU hoặc CSDL đang xử lý transaction nền. | *"Độ trễ p(95) đạt 1.25s, hoàn toàn nằm trong ngưỡng SLA cho phép dưới 1.5 giây."* |
-| **Tác vụ Ghi từ chối 10% – 16%** | Một số sản phẩm ngẫu nhiên bị đặt hết tồn kho sớm hơn. | *"Tỷ lệ 13% không thành công là các phản hồi mã 400/409 do sản phẩm hết tồn kho, chứng minh cơ chế khóa dòng của PostgreSQL bảo vệ toàn vẹn dữ liệu xuất sắc."* |
+| **Nhiều lượt đặt hàng nhận mã 409** | Sản phẩm hết tồn kho. k6 không tính mã 409 là lỗi nên `http_req_failed` vẫn là 0%. | *"Khi kho có 813 sản phẩm, hệ thống bán đúng 813 đơn và từ chối các yêu cầu còn lại bằng mã 409, kho không bao giờ âm."* |
+| **Bảng 6.1 có 13,22% lỗi ở tác vụ Ghi** | Lỗi trùng mã đơn hàng của phiên bản cũ. | *"Đo tải đã giúp nhóm phát hiện lỗi trùng mã đơn khi lượng đơn lớn. Nhóm đã sửa, và đo lại cùng kịch bản thì tỷ lệ lỗi giảm từ 21,27% xuống 0%."* |
 
 ---
 

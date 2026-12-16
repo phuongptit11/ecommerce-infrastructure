@@ -31,7 +31,7 @@ Hệ thống mô phỏng kiến trúc hạ tầng TMĐT phân vùng mạng 3 t�
 | **Web Framework** | Express.js | `^5.3.0` | Xây dựng RESTful API, quản lý routing và middleware phân quyền RBAC. |
 | **Hệ quản trị CSDL** | PostgreSQL | `15-alpine` | CSDL quan hệ lưu trữ dữ liệu ACID, quan hệ 8 bảng, transaction xử lý đặt hàng chống race condition. |
 | **Database Driver** | `pg` (node-postgres) | `^8.23.1` | Quản lý Connection Pool kết nối CSDL hiệu năng cao với `DB_POOL_MAX=10`. |
-| **Bảo mật & Mã hóa** | `helmet`, `bcryptjs`, `crypto` | Mới nhất | Bảo vệ HTTP headers, băm mật khẩu chuẩn Salted BCrypt, xác thực JWT & Google OAuth. |
+| **Bảo mật & Mã hóa** | `helmet`, `crypto` (có sẵn trong Node.js) | Mới nhất | Bảo vệ HTTP headers, băm mật khẩu bằng PBKDF2-SHA512 có salt, xác thực JWT & Google OAuth. |
 | **Dịch vụ Email** | `nodemailer` | `10.3.1` | Gửi email khôi phục mật khẩu qua Gmail API / SMTP / Brevo API. |
 | **Tài liệu API** | Swagger UI Express | `^5.0.1` | Tự động sinh giao diện tài liệu OpenAPI tương tác tại `/api/docs/`. |
 | **Ảo hóa & Đóng gói** | Docker Engine & Docker Compose | `Docker 24+` / `Compose v2` | Cô lập mạng (`public_net`, `private_net`), quản lý volume, scale-out service. |
@@ -219,7 +219,7 @@ Hệ thống được thiết kế và thực thi kiểm thử hiệu năng toà
 | **4** | [loadtest/spike-test.js](loadtest/spike-test.js) | **Đột biến Flash Sale (Spike)** | 10 VU $\rightarrow$ vọt **400 VU trong 3s** $\rightarrow$ rút về 10 VU | Mô phỏng giờ mở bán 00:00 và đo khả năng tự hồi phục (Self-healing). |
 | **5** | [loadtest/stress-breakpoint.js](loadtest/stress-breakpoint.js) | **Tìm điểm sập (Breakpoint)** | Bậc thang liên tục: 100 $\rightarrow$ 200 $\rightarrow$ 400 $\rightarrow$ 600 VU (65s) | Tìm ngưỡng sập tối đa và điểm bão hòa thông lượng (Saturation Point). |
 | **6** | [loadtest/soak-endurance.js](loadtest/soak-endurance.js) | **Sức bền dài hạn (Soak Test)** | Duy trì ổn định 80 VU liên tục trong **5 phút** (300s) | Phát hiện rò rỉ bộ nhớ (Memory Leak) hoặc tràn Connection Pool. |
-| **7** | [loadtest/auth-stress.js](loadtest/auth-stress.js) | **Tải xác thực (Auth Stress)** | 2 mức tải đăng nhập: 20 VU $\rightarrow$ 100 VU (40s) | Kiểm tra lớp lọc đầu vào (Input Validation) và tải băm mật khẩu `bcrypt`. |
+| **7** | [loadtest/auth-stress.js](loadtest/auth-stress.js) | **Tải xác thực (Auth Stress)** | 2 mức tải đăng nhập: 20 VU $\rightarrow$ 100 VU (40s) | Kiểm tra lớp lọc đầu vào (Input Validation) và tải băm mật khẩu `PBKDF2-SHA512`. |
 
 ---
 
@@ -278,6 +278,8 @@ foreach ($Script in $Scripts) {
 Write-Host ">>> HOAN TAT TOAN BO 7 KICH BAN KIEM THU!" -ForegroundColor Yellow
 ```
 *(Nếu muốn kiểm thử trên môi trường Docker cục bộ, đổi tham số thành `-e BASE_URL=http://localhost`).*
+
+> **Lưu ý:** Chạy vào `https://duytu205.id.vn` sẽ tạo đơn hàng thật, trừ tồn kho thật và tốn hạn mức miễn phí của Neon. Kết quả và phân tích: [docs/loadtest.md](docs/loadtest.md).
 
 ---
 

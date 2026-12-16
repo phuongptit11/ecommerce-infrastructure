@@ -1,0 +1,43 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{giai_doan:1_Truoc_Shock_10VU}
+    ✓ 'p(95)<1000' p(95)=11.03ms
+
+    http_req_duration{giai_doan:2_Dinh_Shock_400VU}
+    ✓ 'p(95)<5000' p(95)=969.68ms
+
+    http_req_duration{giai_doan:3_Hoi_Phuc_10VU}
+    ✓ 'p(95)<1000' p(95)=22.41ms
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 17777   305.421835/s
+    checks_succeeded...: 100.00% 17777 out of 17777
+    checks_failed......: 0.00%   0 out of 17777
+
+    ✓ Không sập server (<500)
+
+    HTTP
+    http_req_duration....................: avg=354.69ms min=4.72ms   med=299.27ms max=1.85s   p(90)=846.79ms p(95)=962.7ms 
+      { expected_response:true }.........: avg=354.69ms min=4.72ms   med=299.27ms max=1.85s   p(90)=846.79ms p(95)=962.7ms 
+      { giai_doan:1_Truoc_Shock_10VU }...: avg=7.75ms   min=5.01ms   med=7.17ms   max=25.28ms p(90)=10ms     p(95)=11.03ms 
+      { giai_doan:2_Dinh_Shock_400VU }...: avg=369.27ms min=4.72ms   med=317.97ms max=1.85s   p(90)=859.39ms p(95)=969.68ms
+      { giai_doan:3_Hoi_Phuc_10VU }......: avg=12.66ms  min=5.24ms   med=10.56ms  max=37.52ms p(90)=20.87ms  p(95)=22.41ms 
+    http_req_failed......................: 0.00%  0 out of 17777
+    http_reqs............................: 17777  305.421835/s
+
+    EXECUTION
+    iteration_duration...................: avg=555.31ms min=205.06ms med=500.04ms max=2.05s   p(90)=1.04s    p(95)=1.16s   
+    iterations...........................: 17777  305.421835/s
+    vus..................................: 9      min=1          max=400
+    vus_max..............................: 412    min=412        max=412
+
+    NETWORK
+    data_received........................: 27 MB  466 kB/s
+    data_sent............................: 2.9 MB 50 kB/s
+
+
+

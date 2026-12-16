@@ -169,6 +169,7 @@ Giao diện lấy Client ID để hiện nút Google: `{ "status": "success", "d
 
 - Backend kiểm tra chữ ký RS256 theo khóa công khai của Google, `aud` = `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`.
 - Email đã có tài khoản thì liên kết Google vào tài khoản đó; chưa có thì tạo tài khoản mới (tên đăng nhập lấy từ email, chưa có mật khẩu, số điện thoại để trống).
+- Khi liên kết lần đầu, mật khẩu và các token cũ của tài khoản hết hiệu lực: lúc đăng ký không xác minh email nên người đặt mật khẩu có thể không phải chủ email. Chủ tài khoản đặt mật khẩu mới ở trang Tài khoản.
 - Phản hồi giống đăng nhập: `200` (tài khoản đã có) hoặc `201` (vừa tạo). Lỗi: `401` (token sai/hết hạn), `409` (email đã liên kết Google khác), `503` (chưa cấu hình).
 
 ### `PUT /api/auth/password`

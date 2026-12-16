@@ -1,0 +1,39 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{muc:Login_100VU}
+    ✓ 'p(95)<5000' p(95)=13.74ms
+
+    http_req_duration{muc:Login_20VU}
+    ✓ 'p(95)<2000' p(95)=11.75ms
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 4745    117.143132/s
+    checks_succeeded...: 100.00% 4745 out of 4745
+    checks_failed......: 0.00%   0 out of 4745
+
+    ✓ Login phản hồi (200 hoặc 401)
+
+    HTTP
+    http_req_duration..............: avg=12.05ms  min=5.12ms  med=8.35ms   max=312.15ms p(90)=11.41ms  p(95)=13.4ms 
+      { expected_response:true }...: avg=12.05ms  min=5.12ms  med=8.35ms   max=312.15ms p(90)=11.41ms  p(95)=13.4ms 
+      { muc:Login_100VU }..........: avg=12.58ms  min=5.12ms  med=8.36ms   max=312.15ms p(90)=11.54ms  p(95)=13.74ms
+      { muc:Login_20VU }...........: avg=9.43ms   min=5.41ms  med=8.28ms   max=66.47ms  p(90)=10.71ms  p(95)=11.75ms
+    http_req_failed................: 0.00%  0 out of 4745
+    http_reqs......................: 4745   117.143132/s
+
+    EXECUTION
+    iteration_duration.............: avg=512.65ms min=505.4ms med=508.83ms max=813.1ms  p(90)=512.02ms p(95)=513.9ms
+    iterations.....................: 4745   117.143132/s
+    vus............................: 100    min=20        max=100
+    vus_max........................: 120    min=120       max=120
+
+    NETWORK
+    data_received..................: 7.1 MB 175 kB/s
+    data_sent......................: 892 kB 22 kB/s
+
+
+

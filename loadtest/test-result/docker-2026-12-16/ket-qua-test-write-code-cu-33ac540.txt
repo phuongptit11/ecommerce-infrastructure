@@ -1,0 +1,59 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{muc_tai:1_20VU}
+    ✓ 'p(95)<1500' p(95)=9.38ms
+
+    http_req_duration{muc_tai:2_100VU}
+    ✓ 'p(95)<1500' p(95)=10.68ms
+
+    http_req_duration{muc_tai:3_300VU}
+    ✓ 'p(95)<1500' p(95)=670.91ms
+
+    http_req_failed{muc_tai:1_20VU}
+    ✓ 'rate<0.05' rate=1.10%
+
+    http_req_failed{muc_tai:2_100VU}
+    ✗ 'rate<0.05' rate=8.18%
+
+    http_req_failed{muc_tai:3_300VU}
+    ✗ 'rate<0.05' rate=27.25%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 66628  664.064296/s
+    checks_succeeded...: 89.29% 59496 out of 66628
+    checks_failed......: 10.70% 7132 out of 66628
+
+    ✗ đặt hàng thành công (201) hoặc hết hàng (409)
+      ↳  78% — ✓ 26228 / ✗ 7086
+    ✗ thời gian phản hồi < 1000ms
+      ↳  99% — ✓ 33268 / ✗ 46
+
+    HTTP
+    http_req_duration..............: avg=61.69ms  min=2.07ms   med=7.97ms   max=1.45s   p(90)=40.35ms  p(95)=566.98ms
+      { expected_response:true }...: avg=56.69ms  min=2.56ms   med=8.16ms   max=1.45s   p(90)=31.8ms   p(95)=534.52ms
+      { muc_tai:1_20VU }...........: avg=6.97ms   min=3.64ms   med=6.66ms   max=32.76ms p(90)=8.4ms    p(95)=9.38ms  
+      { muc_tai:2_100VU }..........: avg=7ms      min=2.07ms   med=6.36ms   max=61.12ms p(90)=9.14ms   p(95)=10.68ms 
+      { muc_tai:3_300VU }..........: avg=84.66ms  min=2.27ms   med=9.7ms    max=1.45s   p(90)=392.42ms p(95)=670.91ms
+    http_req_failed................: 21.27% 7086 out of 33314
+      { muc_tai:1_20VU }...........: 1.10%  18 out of 1624
+      { muc_tai:2_100VU }..........: 8.18%  674 out of 8230
+      { muc_tai:3_300VU }..........: 27.25% 6394 out of 23460
+    http_reqs......................: 33314  332.032148/s
+
+    EXECUTION
+    iteration_duration.............: avg=362.77ms min=104.86ms med=328.75ms max=1.81s   p(90)=503.21ms p(95)=857.08ms
+    iterations.....................: 33314  332.032148/s
+    vus............................: 8      min=2             max=300
+    vus_max........................: 400    min=400           max=400
+
+    NETWORK
+    data_received..................: 47 MB  472 kB/s
+    data_sent......................: 5.4 MB 54 kB/s
+
+
+
+time="2026-12-16T20:44:58+07:00" level=error msg="thresholds on metrics 'http_req_failed{muc_tai:2_100VU}, http_req_failed{muc_tai:3_300VU}' have been crossed"
