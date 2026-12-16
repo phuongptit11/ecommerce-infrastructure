@@ -14,14 +14,18 @@ const openapiSpec = require('./openapi');
 // Cột NUMERIC (giá tiền) và COUNT(*) mặc định được trả về dạng chuỗi, đổi sang Number để JSON trả về dạng số
 types.setTypeParser(types.builtins.NUMERIC, parseFloat);
 types.setTypeParser(types.builtins.INT8, Number);
+// Cột DATE (ngày sinh) giữ nguyên chuỗi YYYY-MM-DD, không đổi sang Date để khỏi lệch ngày theo múi giờ máy chủ
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
 const PORT = Number(process.env.PORT) || 5000;
 const MAX_INT = 2147483647; // giới hạn kiểu INT của PostgreSQL
 const MAX_PAGE = 100000;
 const MAX_ORDER_QUANTITY = 100;
+const MAX_ORDER_LINES = 100; // số sản phẩm khác nhau trong một đơn
 const MAX_PRICE = 9999999999; // giới hạn NUMERIC(12, 2)
 const MAX_STOCK = 1000000;
 const MAX_PRODUCT_IMAGES = 8;
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // ảnh đại diện tối đa 2MB (PDF Page 4)
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // ảnh sản phẩm tải lên tối đa 5MB (Nginx cho phép 6MB ở /api/uploads/)
 const UPLOAD_URL_RE = /^\/api\/uploads\/[a-f0-9]{32}$/;
 // Khóa ký JWT lấy từ biến môi trường JWT_SECRET. Khóa mặc định cũ nằm trên repo công khai nên ai cũng ký được
@@ -55,6 +59,7 @@ const SELF_SIGNUP_ROLES = ['user', 'seller']; // quyền admin chỉ do admin kh
 const ORDER_STATUSES = ['CREATED', 'CONFIRMED', 'DELIVERING', 'COMPLETED', 'CANCELLED'];
 const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RULE = /^(0|\+84)[0-9]{9,10}$/;
 
 // Quên mật khẩu: liên kết đặt lại có hiệu lực 30 phút, mỗi tài khoản tối đa 3 lần yêu cầu mỗi giờ
 const RESET_TOKEN_TTL_MINUTES = 30;
@@ -118,8 +123,8 @@ function verifyPassword(password, storedPasswordHash) {
 
 function generateToken(payload, expiresInSeconds = 86400 * 7) {
   const header = { alg: 'HS256', typ: 'JWT' };
-  const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
-  const fullPayload = { ...payload, exp };
+  const iat = Math.floor(Date.now() / 1000);
+  const fullPayload = { ...payload, iat, exp: iat + expiresInSeconds };
 
   const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');
   const encodedPayload = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
@@ -174,24 +179,33 @@ async function authenticateToken(req, res, next) {
   next();
 }
 
-function requireAuth(req, res, next) {
-  if (!req.user || !req.user.userId) {
-    return res.status(401).json({ status: 'fail', message: 'Vui lòng đăng nhập để thực hiện thao tác này.' });
+// Đối chiếu phiên đăng nhập với CSDL: tài khoản còn tồn tại và token được cấp sau lần đổi mật khẩu gần nhất
+// (đổi hoặc đặt lại mật khẩu thì các thiết bị khác phải đăng nhập lại).
+// Vai trò đọc từ CSDL nên admin đổi quyền là có hiệu lực ngay, không cần đăng nhập lại.
+async function loadSession(req) {
+  if (!req.user) {
+    throw new HttpError(401, 'Vui lòng đăng nhập để thực hiện thao tác này.');
   }
+  const result = await pool.query('SELECT role, password_changed_at FROM users WHERE id = $1', [req.user.userId]);
+  if (result.rowCount === 0) {
+    throw new HttpError(401, 'Tài khoản không còn tồn tại, vui lòng đăng nhập lại.');
+  }
+  const { role, password_changed_at: changedAt } = result.rows[0];
+  if (changedAt && (req.user.iat || 0) < Math.floor(changedAt.getTime() / 1000)) {
+    throw new HttpError(401, 'Mật khẩu đã được thay đổi, vui lòng đăng nhập lại.');
+  }
+  req.user.role = role;
+}
+
+async function requireAuth(req, res, next) {
+  await loadSession(req);
   next();
 }
 
-// Chỉ cho các vai trò được liệt kê. Vai trò đọc từ CSDL nên admin đổi quyền là có hiệu lực ngay, không cần đăng nhập lại.
+// Chỉ cho các vai trò được liệt kê
 function requireRole(...roles) {
   return async (req, res, next) => {
-    if (!req.user || !req.user.userId) {
-      throw new HttpError(401, 'Vui lòng đăng nhập để thực hiện thao tác này.');
-    }
-    const result = await pool.query('SELECT role FROM users WHERE id = $1', [req.user.userId]);
-    if (result.rowCount === 0) {
-      throw new HttpError(401, 'Tài khoản không còn tồn tại, vui lòng đăng nhập lại.');
-    }
-    req.user.role = result.rows[0].role;
+    await loadSession(req);
     if (!roles.includes(req.user.role)) {
       throw new HttpError(403, 'Bạn không có quyền thực hiện thao tác này.');
     }
@@ -300,6 +314,48 @@ function parseId(value, name) {
   }
   return id;
 }
+
+function requireText(value, label, max) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) throw new HttpError(400, `${label} không được để trống.`);
+  if (text.length > max) throw new HttpError(400, `${label} tối đa ${max} ký tự.`);
+  return text;
+}
+
+function parseEmail(value) {
+  const email = String(value).trim().toLowerCase();
+  if (email.length > 100 || !EMAIL_RULE.test(email)) {
+    throw new HttpError(400, 'Địa chỉ email không đúng định dạng.');
+  }
+  return email;
+}
+
+function parsePhone(value) {
+  const phone = String(value).trim();
+  if (!PHONE_RULE.test(phone)) {
+    throw new HttpError(400, 'Số điện thoại phải gồm 10 hoặc 11 chữ số đúng định dạng (vd: 0969795794).');
+  }
+  return phone;
+}
+
+// Ngày theo giờ Việt Nam dạng YYYY-MM-DD (máy chủ trên mây chạy giờ UTC)
+const vietnamDate = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+function parseBirthday(value) {
+  const text = String(value).slice(0, 10);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(text) : new Date(NaN);
+  // So lại chuỗi để loại ngày không có thật như 2024-02-31
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text || text < '1900-01-01') {
+    throw new HttpError(400, 'Ngày sinh không hợp lệ.');
+  }
+  if (text > vietnamDate()) {
+    throw new HttpError(400, 'Ngày sinh không được vượt quá ngày hiện tại.');
+  }
+  return text;
+}
+
+// Từ khóa tìm kiếm cho ILIKE: "%" và "_" người dùng gõ là ký tự thường, không phải ký tự đại diện
+const likePattern = (value) => `%${String(value).trim().replace(/[\\%_]/g, '\\$&')}%`;
 
 // ==========================================
 // GỬI EMAIL QUA SMTP (Gmail, SendGrid, Mailtrap...).
@@ -447,6 +503,21 @@ function detectImageType(buf) {
   return null;
 }
 
+// Ảnh đại diện dạng data URL: xem nội dung thật của file thay vì tin phần khai báo, trả về data URL đã chuẩn hóa
+function parseAvatar(value) {
+  const prefix = /^data:image\/(?:png|jpe?g);base64,/i.exec(value)?.[0];
+  const data = Buffer.from(prefix ? value.slice(prefix.length) : '', 'base64');
+  // Ràng buộc dung lượng tối đa 2MB (tránh tràn bộ nhớ server - PDF Page 4)
+  if (data.length > MAX_AVATAR_BYTES) {
+    throw new HttpError(400, 'Dung lượng file tối đa 2MB. Vui lòng chọn ảnh nhỏ hơn.');
+  }
+  const type = detectImageType(data);
+  if (type !== 'image/png' && type !== 'image/jpeg') {
+    throw new HttpError(400, 'Định dạng hợp lệ: chỉ chấp nhận .png/.jpg/.jpeg');
+  }
+  return `data:${type};base64,${data.toString('base64')}`;
+}
+
 // Xóa ảnh đã tải lên hơn 1 ngày mà không sản phẩm / đơn hàng nào dùng (người bán tải ảnh rồi bỏ dở form)
 async function cleanupOrphanUploads() {
   try {
@@ -570,6 +641,10 @@ if (process.env.SERVE_FRONTEND === 'true') {
   );
 }
 
+// Health check của Render gọi vài giây một lần: chỉ báo tiến trình còn sống, không chạm CSDL để Neon được ngủ khi vắng khách
+// (gói Free của Neon giới hạn giờ chạy) và để CSDL lỗi không làm Render khởi động lại web liên tục. Kiểm tra cả CSDL: /health
+app.get('/healthz', (req, res) => res.json({ status: 'UP' }));
+
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -634,26 +709,17 @@ app.post('/api/auth/register', async (req, res) => {
   }
 
   const cleanUsername = String(username).trim();
-  const cleanEmail = String(email).trim().toLowerCase();
-  const cleanPhone = String(phone).trim();
 
   // Validate tên đăng nhập
   if (!/^[a-zA-Z0-9_]{3,30}$/.test(cleanUsername)) {
     throw new HttpError(400, 'Tên đăng nhập phải từ 3 đến 30 ký tự (chỉ bao gồm chữ, số và dấu gạch dưới).');
   }
 
-  // Validate email
-  if (!EMAIL_RULE.test(cleanEmail)) {
-    throw new HttpError(400, 'Địa chỉ email không đúng định dạng.');
-  }
-
-  // Validate số điện thoại (10-11 chữ số theo PDF)
-  if (!/^(0|\+84)[0-9]{9,10}$/.test(cleanPhone)) {
-    throw new HttpError(400, 'Số điện thoại phải gồm 10 hoặc 11 chữ số (vd: 0969795794).');
-  }
+  const cleanEmail = parseEmail(email);
+  const cleanPhone = parsePhone(phone); // 10-11 chữ số theo PDF
 
   // Validate mật khẩu: tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số (theo PDF màn 1)
-  if (!PASSWORD_RULE.test(password)) {
+  if (typeof password !== 'string' || !PASSWORD_RULE.test(password)) {
     throw new HttpError(400, 'Mật khẩu tối thiểu 8 ký tự, phải bao gồm ít nhất 1 chữ hoa, 1 chữ thường và 1 số.');
   }
 
@@ -697,33 +763,31 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   const { login, password, remember } = req.body || {};
 
-  if (!login || !password) {
+  if (!login || !password || typeof password !== 'string') {
     throw new HttpError(400, 'Vui lòng nhập tên đăng nhập/email/số điện thoại và mật khẩu.');
   }
 
   const cleanLogin = String(login).trim();
 
-  // Tìm kiếm theo username, email hoặc số điện thoại
-  const result = await pool.query(
+  // Tìm kiếm theo username, email hoặc số điện thoại. Nhiều tài khoản có thể dùng chung một số điện thoại,
+  // nên lấy tài khoản khớp mật khẩu (xét tối đa 5 tài khoản vì mỗi lần kiểm tra mật khẩu khá tốn CPU)
+  const { rows } = await pool.query(
     `SELECT id, username, email, phone, password_hash, gender, birthday, avatar_url, role
      FROM users
-     WHERE username = $1 OR email = $1 OR phone = $1`,
+     WHERE username = $1 OR email = LOWER($1) OR phone = $1
+     ORDER BY (username = $1) DESC, (email = LOWER($1)) DESC, id
+     LIMIT 5`,
     [cleanLogin]
   );
 
-  if (result.rowCount === 0) {
-    throw new HttpError(401, 'Tài khoản hoặc mật khẩu không chính xác.');
-  }
-
-  const user = result.rows[0];
-  if (!user.password_hash) {
-    throw new HttpError(
-      401,
-      'Tài khoản này được tạo bằng Google nên chưa có mật khẩu. Hãy chọn "Đăng nhập với Google", hoặc bấm "Quên mật khẩu?" để tạo mật khẩu.'
-    );
-  }
-  const isValid = verifyPassword(password, user.password_hash);
-  if (!isValid) {
+  const user = rows.find((row) => verifyPassword(password, row.password_hash));
+  if (!user) {
+    if (rows.length === 1 && !rows[0].password_hash) {
+      throw new HttpError(
+        401,
+        'Tài khoản này được tạo bằng Google nên chưa có mật khẩu. Hãy chọn "Đăng nhập với Google", hoặc bấm "Quên mật khẩu?" để tạo mật khẩu.'
+      );
+    }
     throw new HttpError(401, 'Tài khoản hoặc mật khẩu không chính xác.');
   }
 
@@ -818,11 +882,16 @@ app.put('/api/auth/password', requireAuth, async (req, res) => {
     throw new HttpError(400, 'Mật khẩu mới phải khác mật khẩu hiện tại.');
   }
 
-  await pool.query('UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [
-    hashPassword(newPassword),
-    req.user.userId,
-  ]);
-  res.json({ status: 'success', message: currentHash ? 'Đổi mật khẩu thành công.' : 'Đặt mật khẩu thành công.' });
+  await pool.query(
+    'UPDATE users SET password_hash = $1, password_changed_at = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3',
+    [hashPassword(newPassword), new Date(), req.user.userId]
+  );
+  res.json({
+    status: 'success',
+    message: currentHash ? 'Đổi mật khẩu thành công.' : 'Đặt mật khẩu thành công.',
+    // Token cũ của mọi thiết bị hết hiệu lực, thiết bị này dùng tiếp bằng token mới (giữ nguyên hạn đăng nhập)
+    token: generateToken({ userId: req.user.userId, username: req.user.username }, req.user.exp - Math.floor(Date.now() / 1000)),
+  });
 });
 
 // Tìm mã đặt lại mật khẩu còn hiệu lực (chưa dùng, chưa hết hạn). CSDL chỉ lưu SHA-256 của mã.
@@ -960,9 +1029,9 @@ app.post('/api/auth/reset-password', async (req, res) => {
     }
     hadPassword = reset.has_password;
     const updated = await client.query(
-      `UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2
+      `UPDATE users SET password_hash = $1, password_changed_at = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3
        RETURNING id, username, email, phone, gender, birthday, avatar_url, role`,
-      [hashPassword(newPassword), reset.user_id]
+      [hashPassword(newPassword), new Date(), reset.user_id]
     );
     user = updated.rows[0];
     // Vô hiệu mọi liên kết đặt lại khác của tài khoản này
@@ -1095,9 +1164,8 @@ app.get('/api/products', async (req, res) => {
 
   // Tìm kiếm từ khóa (Search Bar)
   if (req.query.q) {
-    const keyword = `%${String(req.query.q).trim()}%`;
     whereClauses.push(`(p.name ILIKE $${paramIndex} OR p.description ILIKE $${paramIndex})`);
-    params.push(keyword);
+    params.push(likePattern(req.query.q));
     paramIndex++;
   }
 
@@ -1107,18 +1175,19 @@ app.get('/api/products', async (req, res) => {
   // - bán chạy: p.sold_count DESC
   // - giá thấp đến cao: p.price ASC
   // - giá cao đến thấp: p.price DESC
+  // Luôn kèm p.id ở cuối: sản phẩm bằng nhau có thứ tự cố định, sang trang không bị lặp hoặc sót
   let orderByClause = 'p.id ASC';
   const sort = req.query.sort;
   if (sort === 'popular') {
-    orderByClause = 'p.rating DESC, p.sold_count DESC';
+    orderByClause = 'p.rating DESC, p.sold_count DESC, p.id DESC';
   } else if (sort === 'newest') {
     orderByClause = 'p.created_at DESC, p.id DESC';
   } else if (sort === 'best_seller') {
-    orderByClause = 'p.sold_count DESC';
+    orderByClause = 'p.sold_count DESC, p.id DESC';
   } else if (sort === 'price_asc') {
-    orderByClause = 'p.price ASC';
+    orderByClause = 'p.price ASC, p.id DESC';
   } else if (sort === 'price_desc') {
-    orderByClause = 'p.price DESC';
+    orderByClause = 'p.price DESC, p.id DESC';
   }
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -1340,8 +1409,11 @@ function parseOrderItems(body) {
   // 1. Single item (k6 load test & script kiểm thử cũ): { productId: 1, quantity: 2 }
   // 2. Multi-item cart checkout (PDF screens): { items: [{ productId, quantity }], ... }
   if (Array.isArray(body?.items) && body.items.length > 0) {
+    if (body.items.length > MAX_ORDER_LINES) {
+      throw new HttpError(400, `Mỗi đơn hàng tối đa ${MAX_ORDER_LINES} sản phẩm khác nhau.`);
+    }
     return body.items.map((it, idx) => ({
-      productId: parseId(it.productId, `items[${idx}].productId`),
+      productId: parseId(it?.productId, `items[${idx}].productId`),
       quantity: it.quantity === undefined ? 1 : parseInteger(it.quantity, `items[${idx}].quantity`, 1, MAX_ORDER_QUANTITY),
     }));
   }
@@ -1361,22 +1433,23 @@ function parseOrderItems(body) {
 
 app.post('/api/orders', async (req, res) => {
   const itemsToBuy = parseOrderItems(req.body);
-  const recipientName = req.body.recipientName || 'Khách hàng';
-  const recipientPhone = req.body.recipientPhone || '0969795794';
-  const shippingAddress = req.body.shippingAddress || 'Địa chỉ nhận hàng mặc định';
+  const { recipientName: name, recipientPhone: phone, shippingAddress: address } = req.body;
+  const recipientName = name ? requireText(name, 'Tên người nhận', 100) : 'Khách hàng';
+  const recipientPhone = phone ? parsePhone(phone) : '0969795794';
+  const shippingAddress = address ? requireText(address, 'Địa chỉ nhận hàng', 1000) : 'Địa chỉ nhận hàng mặc định';
   const paymentMethod = req.body.paymentMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'COD';
-  const buyerNote = req.body.note || req.body.buyerNote || '';
-  // Không có token (k6 loadtest): đơn của khách vãng lai, user_id = NULL, không gán vào tài khoản nào
-  const userId = req.user ? req.user.userId : null;
-  // Có đăng nhập thì chỉ tài khoản người mua được đặt hàng (người bán, quản trị không mua hàng)
-  if (userId) {
-    const account = await pool.query('SELECT role FROM users WHERE id = $1', [userId]);
-    if (account.rowCount === 0) {
-      throw new HttpError(401, 'Tài khoản không còn tồn tại, vui lòng đăng nhập lại.');
-    }
-    if (account.rows[0].role !== 'user') {
+  const note = req.body.note || req.body.buyerNote;
+  const buyerNote = String(note ?? '').trim() ? requireText(note, 'Lời nhắn', 1000) : '';
+  // Không gửi token (k6 loadtest): đơn của khách vãng lai, user_id = NULL, không gán vào tài khoản nào.
+  // Có gửi token thì phiên phải còn hiệu lực: token hết hạn mà vẫn nhận đơn thì người mua không thấy đơn trong "Đơn mua".
+  let userId = null;
+  if (req.headers.authorization) {
+    await loadSession(req);
+    // Chỉ tài khoản người mua được đặt hàng (người bán, quản trị không mua hàng)
+    if (req.user.role !== 'user') {
       throw new HttpError(403, 'Chỉ tài khoản người mua mới đặt hàng được.');
     }
+    userId = req.user.userId;
   }
 
   const client = await pool.connect();
@@ -1425,10 +1498,14 @@ app.post('/api/orders', async (req, res) => {
     // Phí vận chuyển: mặc định 30,000 VND, miễn phí nếu đơn hàng từ 500,000 VND
     const shippingFee = totalGoodsPrice >= 500000 ? 0 : 30000;
     const finalTotal = totalGoodsPrice + shippingFee;
+    if (finalTotal > MAX_PRICE) {
+      throw new HttpError(400, 'Tổng tiền vượt quá 9.999.999.999 VND cho một đơn, vui lòng giảm số lượng hoặc tách đơn.');
+    }
 
-    // Sinh mã đơn hàng ngẫu nhiên chuyên nghiệp: vd AUR-20261103-A8F2
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const randomHex = crypto.randomBytes(2).toString('hex').toUpperCase();
+    // Sinh mã đơn hàng ngẫu nhiên, ví dụ AUR-20261103-8F4C2A91BD. Phần ngẫu nhiên 5 byte: bản cũ chỉ 2 byte
+    // (65.536 mã mỗi ngày) nên ngày nhiều đơn bị trùng mã, khách đặt hàng gặp lỗi 500
+    const dateStr = vietnamDate().replace(/-/g, '');
+    const randomHex = crypto.randomBytes(5).toString('hex').toUpperCase();
     const orderCode = `AUR-${dateStr}-${randomHex}`;
 
     // Lưu vào bảng orders (giữ product_id và quantity của item đầu tiên để tương thích test k6 và query cũ)
@@ -1555,11 +1632,8 @@ app.get('/api/orders/:id', requireAuth, async (req, res) => {
   }
 
   const order = result.rows[0];
-  if (order.user_id !== req.user.userId) {
-    const viewer = await pool.query('SELECT role FROM users WHERE id = $1', [req.user.userId]);
-    if (viewer.rows[0]?.role !== 'admin') {
-      throw new HttpError(403, 'Bạn không có quyền xem đơn hàng này.');
-    }
+  if (order.user_id !== req.user.userId && req.user.role !== 'admin') {
+    throw new HttpError(403, 'Bạn không có quyền xem đơn hàng này.');
   }
 
   res.json({ status: 'success', data: order });
@@ -1598,32 +1672,17 @@ app.put('/api/user/profile', requireAuth, async (req, res) => {
   const userId = req.user.userId;
   const { email, phone, gender, birthday, avatarUrl } = req.body || {};
 
-  // Validate email
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
-    throw new HttpError(400, 'Địa chỉ email không hợp lệ.');
-  }
-
-  // Validate số điện thoại (10-11 chữ số theo PDF Page 3)
-  if (phone && !/^(0|\+84)[0-9]{9,10}$/.test(String(phone).trim())) {
-    throw new HttpError(400, 'Số điện thoại phải gồm 10 hoặc 11 chữ số đúng định dạng (vd: 0969795794).');
-  }
-
-  // Validate ngày sinh không vượt quá ngày hiện tại (PDF Page 3)
-  if (birthday) {
-    const bDate = new Date(birthday);
-    if (isNaN(bDate.getTime())) {
-      throw new HttpError(400, 'Ngày sinh không hợp lệ.');
-    }
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-    if (bDate > today) {
-      throw new HttpError(400, 'Ngày sinh không được vượt quá ngày hiện tại.');
-    }
+  // Trường bỏ trống thì giữ nguyên giá trị cũ. Định dạng số điện thoại, ngày sinh theo PDF Page 3
+  const cleanEmail = email ? parseEmail(email) : null;
+  const cleanPhone = phone ? parsePhone(phone) : null;
+  const cleanBirthday = birthday ? parseBirthday(birthday) : null;
+  let cleanAvatar = null;
+  if (avatarUrl) {
+    cleanAvatar = /^data:/i.test(avatarUrl) ? parseAvatar(avatarUrl) : parseImageUrl(avatarUrl, 'Ảnh đại diện');
   }
 
   // Giới tính hợp lệ: nam, nu, khac
-  const validGenders = ['nam', 'nu', 'khac'];
-  const sanitizedGender = gender && validGenders.includes(gender.toLowerCase()) ? gender.toLowerCase() : undefined;
+  const cleanGender = String(gender ?? '').toLowerCase();
 
   const updateResult = await pool.query(
     `UPDATE users
@@ -1636,11 +1695,11 @@ app.put('/api/user/profile', requireAuth, async (req, res) => {
      WHERE id = $6
      RETURNING id, username, email, phone, gender, birthday, avatar_url, updated_at`,
     [
-      email ? String(email).trim().toLowerCase() : null,
-      phone ? String(phone).trim() : null,
-      sanitizedGender || null,
-      birthday ? new Date(birthday) : null,
-      avatarUrl || null,
+      cleanEmail,
+      cleanPhone,
+      ['nam', 'nu', 'khac'].includes(cleanGender) ? cleanGender : null,
+      cleanBirthday,
+      cleanAvatar,
       userId,
     ]
   );
@@ -1665,29 +1724,14 @@ app.post('/api/user/avatar', requireAuth, async (req, res) => {
     throw new HttpError(400, 'Dữ liệu ảnh không hợp lệ.');
   }
 
-  // Kiểm tra định dạng: chỉ chấp nhận png, jpg, jpeg (theo PDF Page 4)
-  const mimeMatch = imageBase64.match(/^data:image\/(png|jpeg|jpg);base64,/i);
-  if (!mimeMatch) {
-    throw new HttpError(400, 'Định dạng hợp lệ: chỉ chấp nhận .png/.jpg/.jpeg');
-  }
-
-  // Ràng buộc dung lượng tối đa 2MB (tránh tràn bộ nhớ server - PDF Page 4)
-  const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-  const bufferLength = Buffer.byteLength(base64Data, 'base64');
-  const MAX_SIZE = 2 * 1024 * 1024; // 2MB
-  if (bufferLength > MAX_SIZE) {
-    throw new HttpError(400, 'Dung lượng file tối đa 2MB. Vui lòng chọn ảnh nhỏ hơn.');
-  }
-
-  await pool.query('UPDATE users SET avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [
-    imageBase64,
-    userId,
-  ]);
+  // Chỉ chấp nhận png, jpg, jpeg, tối đa 2MB (theo PDF Page 4)
+  const avatarUrl = parseAvatar(imageBase64);
+  await pool.query('UPDATE users SET avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [avatarUrl, userId]);
 
   res.json({
     status: 'success',
     message: 'Cập nhật ảnh đại diện thành công.',
-    avatarUrl: imageBase64,
+    avatarUrl,
   });
 });
 
@@ -1718,11 +1762,11 @@ app.post('/api/user/addresses', requireRole('user'), async (req, res) => {
   if (!recipientName || !phone || !detailAddress) {
     throw new HttpError(400, 'Vui lòng nhập tên người nhận, số điện thoại và địa chỉ cụ thể.');
   }
-
-  // Validate SĐT
-  if (!/^(0|\+84)[0-9]{9,10}$/.test(String(phone).trim())) {
-    throw new HttpError(400, 'Số điện thoại không đúng định dạng (10-11 số).');
-  }
+  const values = [
+    requireText(recipientName, 'Tên người nhận', 100),
+    parsePhone(phone),
+    requireText(detailAddress, 'Địa chỉ nhận hàng', 1000),
+  ];
 
   const client = await pool.connect();
   try {
@@ -1731,7 +1775,7 @@ app.post('/api/user/addresses', requireRole('user'), async (req, res) => {
     // Kiểm tra xem user đã có địa chỉ nào chưa
     const existing = await client.query('SELECT COUNT(*) AS total FROM user_addresses WHERE user_id = $1', [userId]);
     const isFirst = Number(existing.rows[0].total) === 0;
-    const shouldBeDefault = isDefault || isFirst;
+    const shouldBeDefault = Boolean(isDefault) || isFirst;
 
     if (shouldBeDefault) {
       // Hủy mặc định của các địa chỉ cũ
@@ -1742,7 +1786,7 @@ app.post('/api/user/addresses', requireRole('user'), async (req, res) => {
       `INSERT INTO user_addresses (user_id, recipient_name, phone, detail_address, is_default)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, recipient_name, phone, detail_address, is_default, created_at`,
-      [userId, String(recipientName).trim(), String(phone).trim(), String(detailAddress).trim(), shouldBeDefault]
+      [userId, ...values, shouldBeDefault]
     );
 
     await client.query('COMMIT');
@@ -1768,6 +1812,11 @@ app.put('/api/user/addresses/:id', requireRole('user'), async (req, res) => {
   if (!recipientName || !phone || !detailAddress) {
     throw new HttpError(400, 'Vui lòng điền đầy đủ tên người nhận, số điện thoại và địa chỉ chi tiết.');
   }
+  const values = [
+    requireText(recipientName, 'Tên người nhận', 100),
+    parsePhone(phone),
+    requireText(detailAddress, 'Địa chỉ nhận hàng', 1000),
+  ];
 
   const client = await pool.connect();
   try {
@@ -1777,13 +1826,15 @@ app.put('/api/user/addresses/:id', requireRole('user'), async (req, res) => {
       await client.query('UPDATE user_addresses SET is_default = false WHERE user_id = $1', [userId]);
     }
 
+    // Sổ địa chỉ luôn có đúng một địa chỉ mặc định: không bỏ mặc định trực tiếp được, muốn đổi thì đặt địa chỉ khác làm mặc định
     const updateResult = await client.query(
       `UPDATE user_addresses
-       SET recipient_name = $1, phone = $2, detail_address = $3,
-           is_default = COALESCE($4, is_default), updated_at = CURRENT_TIMESTAMP
+       SET recipient_name = $1, phone = $2, detail_address = $3, updated_at = CURRENT_TIMESTAMP,
+           is_default = is_default OR $4
+                        OR NOT EXISTS (SELECT 1 FROM user_addresses d WHERE d.user_id = $6 AND d.is_default)
        WHERE id = $5 AND user_id = $6
        RETURNING id, recipient_name, phone, detail_address, is_default, updated_at`,
-      [String(recipientName).trim(), String(phone).trim(), String(detailAddress).trim(), isDefault, addressId, userId]
+      [...values, Boolean(isDefault), addressId, userId]
     );
 
     if (updateResult.rowCount === 0) {
@@ -2096,7 +2147,7 @@ app.get('/api/admin/users', requireRole('admin'), async (req, res) => {
     where.push(`u.role = $${params.length}`);
   }
   if (req.query.q) {
-    params.push(`%${String(req.query.q).trim()}%`);
+    params.push(likePattern(req.query.q));
     where.push(`(u.username ILIKE $${params.length} OR u.email ILIKE $${params.length} OR u.phone ILIKE $${params.length})`);
   }
 
@@ -2270,15 +2321,30 @@ app.use((req, res) => {
   res.status(404).json({ status: 'fail', message: 'Không tìm thấy đường dẫn.' });
 });
 
+// Dữ liệu người dùng gửi lên mà PostgreSQL không nhận: chuỗi quá dài, số hoặc ngày ngoài giới hạn, ký tự NUL...
+const PG_INVALID_INPUT = new Set(['22001', '22003', '22007', '22008', '22021', '22P02']);
+// Trùng dữ liệu duy nhất, kể cả khi 2 request cùng lúc đều qua được bước kiểm tra trùng
+const PG_DUPLICATE_MESSAGES = {
+  users_username_key: 'Tên đăng nhập đã được sử dụng.',
+  users_email_key: 'Email đã được đăng ký trong hệ thống.',
+};
+
 app.use((err, req, res, next) => {
   if (err instanceof HttpError) {
     return res.status(err.status).json({ status: 'fail', message: err.message });
+  }
+  if (err.code === '23505' && PG_DUPLICATE_MESSAGES[err.constraint]) {
+    return res.status(400).json({ status: 'fail', message: PG_DUPLICATE_MESSAGES[err.constraint] });
+  }
+  if (PG_INVALID_INPUT.has(err.code)) {
+    console.warn(`Dữ liệu không hợp lệ (${req.method} ${req.path}): ${err.message}`);
+    return res.status(400).json({ status: 'fail', message: 'Dữ liệu gửi lên không hợp lệ.' });
   }
   if (err.type === 'entity.too.large') {
     const message = req.path.startsWith('/api/uploads/') ? 'Ảnh quá lớn, tối đa 5MB mỗi ảnh.' : 'Dữ liệu gửi lên quá lớn.';
     return res.status(413).json({ status: 'fail', message });
   }
-  if (err.expose && err.status < 500) {
+  if (err.status >= 400 && err.status < 500) {
     return res.status(err.status).json({ status: 'fail', message: 'Dữ liệu gửi lên không hợp lệ.' });
   }
   console.error('Server error:', err);
@@ -2367,6 +2433,7 @@ async function autoMigrateDatabase() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'seller', 'user'));
       ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255) UNIQUE;
       ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMP WITH TIME ZONE;
 
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_code VARCHAR(50);
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_id INT;
@@ -2447,9 +2514,10 @@ async function autoMigrateDatabase() {
       `);
     }
 
-    // 3. Cập nhật thông tin mở rộng cho sản phẩm (CSDL cũ từ KT1 chưa có ảnh và danh mục)
-    const prodImgCheck = await pool.query('SELECT COUNT(*) AS total FROM products WHERE image_url IS NOT NULL');
-    if (Number(prodImgCheck.rows[0].total) < 20) {
+    // 3. Cập nhật thông tin mở rộng cho sản phẩm mẫu của CSDL cũ từ KT1. Nhận biết bằng danh mục còn trống, không đếm số
+    //    sản phẩm có ảnh: sàn còn ít sản phẩm thì mỗi lần khởi động lại sẽ ghi đè mô tả, lượt bán và tạo lại sản phẩm đã xóa
+    const legacyCheck = await pool.query('SELECT COUNT(*) AS total FROM products WHERE id <= 20 AND category_id IS NULL');
+    if (legacyCheck.rows[0].total > 0) {
       const sampleProducts = [
         { id: 1, cat: 10, orig: 1550000, disc: 19, rate: 4.9, sold: 1240, flash: false, desc: 'Bàn phím cơ không dây AKKO 3087 v2 switch Akko CS độc quyền, keycap PBT Doubleshot bền bỉ, kết nối Bluetooth 5.0 và Type-C.' },
         { id: 2, cat: 10, orig: 1190000, disc: 25, rate: 4.8, sold: 2400, flash: true, desc: 'Cảm biến HERO 25K tiên tiến, 11 nút có thể lập trình, hệ thống tạ điều chỉnh trọng lượng linh hoạt.' },
@@ -2478,7 +2546,7 @@ async function autoMigrateDatabase() {
           `UPDATE products
            SET category_id = $1, original_price = $2, discount_percent = $3,
                rating = $4, sold_count = $5, is_flash_sale = $6, description = $7
-           WHERE id = $8`,
+           WHERE id = $8 AND category_id IS NULL`,
           [p.cat, p.orig, p.disc, p.rate, p.sold, p.flash, p.desc, p.id]
         );
       }
@@ -2504,11 +2572,15 @@ async function autoMigrateDatabase() {
       );
     }
 
-    // 5. Tài khoản mẫu người bán & quản trị (mật khẩu Password123) cho CSDL tạo trước khi có phân quyền
+    // 5. Tài khoản mẫu người bán & quản trị (mật khẩu Password123) cho CSDL tạo trước khi có phân quyền.
+    //    Chỉ thêm khi chưa ai có quyền đó: mật khẩu mẫu ghi công khai trong repo, admin mẫu đã xóa thì không được tự quay lại
     await pool.query(`
-      INSERT INTO users (username, email, phone, password_hash, role, gender) VALUES
+      INSERT INTO users (username, email, phone, password_hash, role, gender)
+      SELECT v.* FROM (VALUES
       ('auramall_seller', 'seller@auramall.vn', '0912345678', 'auramall_salt_seller:305af70b667dbdd263ecc65df505e3902410d1d4ce5aac12a655852709815cabe2a32746ddeeb67e3eaf8c635cb5bf69298e0146e7c77f96a3fa758ceb7c7483', 'seller', 'nu'),
       ('auramall_admin', 'admin@auramall.vn', '0987654321', 'auramall_salt_admin:46cf8fb666a4fe54dca9ca8eeb2bbef1690ab8eca207613665a5a068541488f2862e90e1949ea413495a37a6c5b5827040f630902a41a35d61f1e6ef5f95f1b1', 'admin', 'khac')
+      ) AS v (username, email, phone, password_hash, role, gender)
+      WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.role = v.role)
       ON CONFLICT DO NOTHING;
 
       UPDATE products SET seller_id = (SELECT id FROM users WHERE username = 'auramall_seller')
@@ -2522,10 +2594,11 @@ async function autoMigrateDatabase() {
 
 // Khởi chạy HTTP Server khi chạy trực tiếp (node server.js trong Docker).
 // Trên Vercel, api/index.js import app làm serverless function nên không gọi listen.
-if (require.main === module) {
+async function start() {
+  await autoMigrateDatabase(); // nâng cấp CSDL xong mới nhận request: code mới có thể cần cột vừa thêm
   const server = app.listen(PORT, () => {
     console.log(`Backend Auramall đang chạy tại cổng ${PORT}`);
-    autoMigrateDatabase().then(runCleanupJobs);
+    runCleanupJobs();
     setInterval(runCleanupJobs, 3600 * 1000).unref();
   });
 
@@ -2543,6 +2616,8 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
+
+if (require.main === module) start();
 
 module.exports = app;
 module.exports.pool = pool;

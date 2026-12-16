@@ -164,6 +164,10 @@ describe('Hệ thống', () => {
     assert.equal(body.database, 'CONNECTED');
   });
 
+  it('GET /healthz chỉ báo tiến trình còn sống, dùng cho health check của Render', async () => {
+    assert.deepEqual(expectStatus(await api('GET', '/healthz'), 200), { status: 'UP' });
+  });
+
   it('đường dẫn không tồn tại trả 404 dạng JSON', async () => {
     const body = expectStatus(await api('GET', '/api/khong-ton-tai'), 404);
     assert.equal(body.status, 'fail');
@@ -244,6 +248,117 @@ describe('Xác thực', () => {
 
     const expired = signToken({ userId: 1, username: 'auramall_user', exp: now - 60 }, JWT_SECRET);
     expectStatus(await api('GET', '/api/auth/me', { token: expired }), 401);
+  });
+
+  it('email viết hoa vẫn đăng nhập được, mật khẩu không phải chuỗi trả 400', async () => {
+    const body = expectStatus(
+      await api('POST', '/api/auth/login', { body: { login: 'User@AuraMall.vn', password: SEED_PASSWORD } }),
+      200
+    );
+    assert.equal(body.user.username, 'auramall_user');
+    expectStatus(await api('POST', '/api/auth/login', { body: { login: 'auramall_user', password: 12345678 } }), 400);
+  });
+
+  it('hai tài khoản chung số điện thoại: mật khẩu của ai thì vào tài khoản người đó', async () => {
+    for (const n of [1, 2]) {
+      const body = { username: `ci_phone_${n}`, email: `phone${n}@test.local`, phone: '0955000111', password: `MatKhau${n}` };
+      expectStatus(await api('POST', '/api/auth/register', { body }), 201);
+    }
+    for (const n of [1, 2]) {
+      const body = { login: '0955000111', password: `MatKhau${n}` };
+      assert.equal(expectStatus(await api('POST', '/api/auth/login', { body }), 200).user.username, `ci_phone_${n}`);
+    }
+  });
+
+  it('đăng ký trùng cùng lúc: một thành công, còn lại báo trùng (400)', async () => {
+    const body = { username: 'ci_race', email: 'race@test.local', phone: '0944444444', password: 'Secret123' };
+    const results = await Promise.all(Array.from({ length: 5 }, () => api('POST', '/api/auth/register', { body })));
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 400, 400, 400, 400]);
+  });
+
+  it('đổi mật khẩu thì phiên cũ ở thiết bị khác hết hiệu lực, thiết bị đang dùng nhận token mới', async () => {
+    const user = await register('ci_change_pw');
+    const now = Math.floor(Date.now() / 1000);
+    const otherDevice = signToken({ userId: user.id, username: 'ci_change_pw', iat: now - 60, exp: now + 3600 }, JWT_SECRET);
+    expectStatus(await api('GET', '/api/auth/me', { token: otherDevice }), 200);
+
+    const changed = expectStatus(
+      await api('PUT', '/api/auth/password', {
+        token: user.token,
+        body: { currentPassword: 'Secret123', newPassword: 'Secret456', confirmPassword: 'Secret456' },
+      }),
+      200
+    );
+    expectStatus(await api('GET', '/api/auth/me', { token: otherDevice }), 401);
+    expectStatus(await api('GET', '/api/orders', { token: otherDevice }), 401);
+    expectStatus(await api('GET', '/api/auth/me', { token: changed.token }), 200);
+  });
+
+  it('đặt lại mật khẩu bằng liên kết trong email cũng làm phiên cũ hết hiệu lực', async () => {
+    const user = await register('ci_reset_pw');
+    const now = Math.floor(Date.now() / 1000);
+    const stolen = signToken({ userId: user.id, username: 'ci_reset_pw', iat: now - 60, exp: now + 3600 }, JWT_SECRET);
+    const token = crypto.randomBytes(32).toString('base64url');
+    await app.pool.query(`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`, [
+      user.id,
+      crypto.createHash('sha256').update(token).digest('hex'),
+    ]);
+    const body = { token, newPassword: 'Secret789', confirmPassword: 'Secret789' };
+    const reset = expectStatus(await api('POST', '/api/auth/reset-password', { body }), 200);
+    expectStatus(await api('GET', '/api/auth/me', { token: stolen }), 401);
+    expectStatus(await api('GET', '/api/auth/me', { token: reset.token }), 200);
+    expectStatus(await api('POST', '/api/auth/reset-password', { body }), 400); // liên kết chỉ dùng một lần
+  });
+});
+
+describe('Hồ sơ và sổ địa chỉ', () => {
+  it('cập nhật hồ sơ: ngày sinh không lệch ngày, email của người khác bị từ chối', async () => {
+    const { token } = await register('ci_profile');
+    const put = (body) => api('PUT', '/api/user/profile', { token, body });
+    const saved = expectStatus(await put({ birthday: '1998-05-15', gender: 'nu' }), 200);
+    assert.equal(saved.data.birthday, '1998-05-15');
+    assert.equal(saved.data.gender, 'nu');
+
+    const bad = [
+      { email: 'admin@auramall.vn' }, // đã có tài khoản khác dùng
+      { email: `${'a'.repeat(120)}@test.local` },
+      { birthday: '2024-02-31' },
+      { birthday: '2999-01-01' },
+      { avatarUrl: 'javascript:alert(1)' },
+    ];
+    for (const body of bad) expectStatus(await put(body), 400);
+  });
+
+  it('ảnh đại diện: nhận ảnh PNG thật, từ chối file khác đổi tên thành ảnh', async () => {
+    const { token } = await register('ci_avatar');
+    const send = (data) =>
+      api('POST', '/api/user/avatar', { token, body: { imageBase64: `data:image/png;base64,${data.toString('base64')}` } });
+    expectStatus(await send(Buffer.from('<script>alert(1)</script>')), 400);
+    expectStatus(await send(Buffer.alloc(0)), 400);
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const saved = expectStatus(await send(png), 200);
+    assert.equal(saved.avatarUrl, `data:image/png;base64,${png.toString('base64')}`);
+  });
+
+  it('sổ địa chỉ luôn có đúng một địa chỉ mặc định', async () => {
+    const { token } = await register('ci_address');
+    const address = { recipientName: 'Người nhận', phone: '0911222333', detailAddress: 'Hà Nội' };
+    const first = expectStatus(await api('POST', '/api/user/addresses', { token, body: address }), 201).data;
+    const second = expectStatus(await api('POST', '/api/user/addresses', { token, body: address }), 201).data;
+    const defaults = async () =>
+      expectStatus(await api('GET', '/api/user/addresses', { token }), 200)
+        .data.filter((a) => a.is_default)
+        .map((a) => a.id);
+    assert.deepEqual(await defaults(), [first.id]);
+
+    const url = (id) => `/api/user/addresses/${id}`;
+    expectStatus(await api('PUT', url(first.id), { token, body: { ...address, isDefault: false } }), 200);
+    assert.deepEqual(await defaults(), [first.id], 'bỏ chọn mặc định không được làm mất địa chỉ mặc định');
+    expectStatus(await api('PUT', url(second.id), { token, body: { ...address, isDefault: true } }), 200);
+    assert.deepEqual(await defaults(), [second.id]);
+
+    expectStatus(await api('PUT', url(first.id), { token, body: { ...address, phone: 'abc' } }), 400);
+    expectStatus(await api('POST', '/api/user/addresses', { token, body: { ...address, recipientName: 'A'.repeat(101) } }), 400);
   });
 });
 
@@ -326,6 +441,18 @@ describe('Sản phẩm', () => {
     expectStatus(await api('GET', '/api/products/999999'), 404);
   });
 
+  it('tìm kiếm coi "%" và "_" là ký tự thường, từ khóa không hợp lệ trả 400', async () => {
+    const seller = await login('auramall_seller');
+    await createProduct(seller.token, { name: 'Áo CI_LIKE 100% cotton' });
+    await createProduct(seller.token, { name: 'Áo CIXLIKE 100 cotton' });
+    const names = async (q) =>
+      expectStatus(await api('GET', `/api/products?q=${encodeURIComponent(q)}`), 200).data.map((p) => p.name);
+    assert.deepEqual(await names('CI_LIKE'), ['Áo CI_LIKE 100% cotton']);
+    assert.deepEqual(await names('LIKE 100%'), ['Áo CI_LIKE 100% cotton']);
+    expectStatus(await api('GET', '/api/products?q=a%00b'), 400);
+    expectStatus(await api('GET', '/api/products?category=99999999999'), 400);
+  });
+
   it('kiểm tra dữ liệu khi đăng bán', async () => {
     const seller = await login('auramall_seller');
     const bad = [
@@ -373,6 +500,48 @@ describe('Đặt hàng', () => {
     );
     assert.equal(order.shippingFee, 0);
     assert.equal(order.finalTotal, 500000);
+  });
+
+  it('ngày có rất nhiều đơn vẫn đặt được hàng, mã đơn không trùng', async () => {
+    const seller = await login('auramall_seller');
+    const product = await createProduct(seller.token, { stock: 100 });
+    const order = () => api('POST', '/api/orders', { body: { productId: product.id } });
+    const { orderCode } = expectStatus(await order(), 201);
+    assert.match(orderCode, /^AUR-\d{8}-[0-9A-F]{10}$/);
+
+    // Dùng hết 65.536 mã dạng cũ (4 ký tự) của hôm nay: bản cũ sẽ lỗi 500 ở mọi đơn sau đó
+    await app.pool.query(
+      `INSERT INTO orders (order_code, product_id, quantity, total_price)
+       SELECT $1 || upper(lpad(to_hex(n), 4, '0')), $2, 1, 1000 FROM generate_series(0, 65535) n`,
+      [orderCode.slice(0, 13), product.id]
+    );
+    const results = await Promise.all(Array.from({ length: 20 }, order));
+    results.forEach((res) => expectStatus(res, 201));
+    await app.pool.query('DELETE FROM orders WHERE product_id = $1 AND total_price = 1000', [product.id]);
+  });
+
+  it('token hết hạn thì báo đăng nhập lại, không ghi thành đơn của khách vãng lai', async () => {
+    const seller = await login('auramall_seller');
+    const product = await createProduct(seller.token);
+    const expired = signToken({ userId: 1, username: 'auramall_user', exp: Math.floor(Date.now() / 1000) - 60 }, JWT_SECRET);
+    expectStatus(await api('POST', '/api/orders', { token: expired, body: { productId: product.id } }), 401);
+    assert.equal((await getProduct(product.id)).stock, 10);
+  });
+
+  it('thông tin đơn không hợp lệ trả 400 và không trừ kho', async () => {
+    const seller = await login('auramall_seller');
+    const buyer = await login('auramall_user');
+    const product = await createProduct(seller.token, { price: 9_999_999_999 });
+    const bad = [
+      { items: [null] },
+      { items: Array.from({ length: 101 }, () => ({ productId: product.id })) },
+      { productId: product.id, recipientName: 'A'.repeat(101) },
+      { productId: product.id, recipientPhone: 'abc' },
+      { productId: product.id, shippingAddress: { city: 'Hà Nội' } },
+      { productId: product.id, quantity: 2 }, // tổng tiền vượt giới hạn NUMERIC(12, 2)
+    ];
+    for (const body of bad) expectStatus(await api('POST', '/api/orders', { token: buyer.token, body }), 400);
+    assert.equal((await getProduct(product.id)).stock, 10);
   });
 
   it('hết hàng thì trả 409 và không trừ kho', async () => {
@@ -472,5 +641,25 @@ describe('Đặt hàng', () => {
     const product = await createProduct(seller.token);
     expectStatus(await api('POST', '/api/orders', { token: buyer.token, body: { productId: product.id } }), 201);
     expectStatus(await api('DELETE', `/api/products/${product.id}`, { token: seller.token }), 409);
+  });
+});
+
+// Để cuối file: nhóm này xóa tài khoản quản trị mẫu
+describe('Khởi động lại backend', () => {
+  it('không ghi đè sản phẩm mẫu đã sửa, không tạo lại tài khoản quản trị mẫu đã xóa', async () => {
+    const { pool } = app;
+    await pool.query(`UPDATE products SET description = 'Mô tả mới', sold_count = 7 WHERE id = 1`);
+    await pool.query('UPDATE products SET image_url = NULL WHERE id > 1'); // sàn còn dưới 20 sản phẩm có ảnh
+    await register('ci_new_admin');
+    await pool.query(`UPDATE users SET role = 'admin' WHERE username = 'ci_new_admin'`);
+    await pool.query(`DELETE FROM users WHERE username = 'auramall_admin'`);
+
+    await app.autoMigrateDatabase();
+
+    const product = await getProduct(1);
+    assert.equal(product.description, 'Mô tả mới');
+    assert.equal(product.sold_count, 7);
+    const admins = await pool.query(`SELECT username FROM users WHERE role = 'admin'`);
+    assert.deepEqual(admins.rows, [{ username: 'ci_new_admin' }]);
   });
 });

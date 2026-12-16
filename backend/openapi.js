@@ -138,7 +138,7 @@ module.exports = {
           maskedEmail: { type: 'string', example: 'us***@auramall.vn' },
           phone: { type: 'string', example: '0969795794' },
           gender: { type: 'string', enum: ['nam', 'nu', 'khac', 'other'], example: 'nam' },
-          birthday: { type: 'string', format: 'date-time', nullable: true },
+          birthday: { type: 'string', format: 'date', nullable: true },
           avatar_url: { type: 'string', nullable: true },
           created_at: { type: 'string', format: 'date-time' },
           role: { ...ROLE_ENUM, example: 'user' },
@@ -266,7 +266,7 @@ module.exports = {
           status: { type: 'string', example: 'success' },
           message: { type: 'string', example: 'Tạo đơn hàng thành công!' },
           orderId: { type: 'integer', example: 15 },
-          orderCode: { type: 'string', example: 'AUR-20261103-8F4C' },
+          orderCode: { type: 'string', example: 'AUR-20261103-8F4C2A91BD' },
           product: {
             type: 'object',
             properties: {
@@ -302,7 +302,7 @@ module.exports = {
         type: 'object',
         properties: {
           id: { type: 'integer', example: 15 },
-          order_code: { type: 'string', example: 'AUR-20261103-8F4C' },
+          order_code: { type: 'string', example: 'AUR-20261103-8F4C2A91BD' },
           quantity: { type: 'integer' },
           total_price: { type: 'number' },
           shipping_fee: { type: 'number' },
@@ -360,7 +360,7 @@ module.exports = {
           recipientName: { type: 'string' },
           phone: { type: 'string' },
           detailAddress: { type: 'string' },
-          isDefault: { type: 'boolean' },
+          isDefault: { type: 'boolean', description: 'false không bỏ được địa chỉ đang là mặc định; hãy đặt địa chỉ khác làm mặc định' },
         },
         example: {
           recipientName: 'Nguyễn Văn A',
@@ -494,7 +494,9 @@ module.exports = {
       put: {
         tags: ['Xác thực'],
         summary: 'Đổi mật khẩu',
-        description: 'Tài khoản tạo bằng Google chưa có mật khẩu (`has_password = false`) thì đặt mới, không cần `currentPassword`.',
+        description:
+          'Tài khoản tạo bằng Google chưa có mật khẩu (`has_password = false`) thì đặt mới, không cần `currentPassword`. ' +
+          'Mọi token cấp trước đó hết hiệu lực; dùng tiếp bằng `token` trong phản hồi.',
         security: BEARER,
         requestBody: {
           required: true,
@@ -514,7 +516,10 @@ module.exports = {
         responses: {
           200: {
             description: 'Đã đổi mật khẩu',
-            content: json(ref('Error'), { status: 'success', message: 'Đổi mật khẩu thành công.' }),
+            content: json(
+              { type: 'object', properties: { status: { type: 'string' }, message: { type: 'string' }, token: { type: 'string' } } },
+              { status: 'success', message: 'Đổi mật khẩu thành công.', token: 'eyJhbGciOi...' }
+            ),
           },
           400: fail('Sai mật khẩu hiện tại, mật khẩu mới yếu hoặc nhập lại không khớp', 'Mật khẩu hiện tại không chính xác.'),
           401: UNAUTHORIZED,

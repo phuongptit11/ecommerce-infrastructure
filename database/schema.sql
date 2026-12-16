@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(100) UNIQUE NOT NULL,
     phone VARCHAR(20) NOT NULL, -- tài khoản tạo bằng Google để trống, bổ sung trong hồ sơ
     password_hash VARCHAR(255), -- NULL: tài khoản chỉ đăng nhập bằng Google, chưa đặt mật khẩu
+    password_changed_at TIMESTAMP WITH TIME ZONE, -- lần đổi mật khẩu gần nhất: token cấp trước đó hết hiệu lực
     role VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'seller', 'user')), -- phân quyền
     google_sub VARCHAR(255) UNIQUE, -- mã tài khoản Google đã liên kết
     gender VARCHAR(10) DEFAULT 'other', -- nam, nu, khac

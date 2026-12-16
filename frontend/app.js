@@ -25,6 +25,7 @@ const FREE_SHIP_FROM = 500000;
 const SHIPPING_FEE = 30000;
 const HERO_IDS = [21, 3, 14, 8]; // sản phẩm trình diễn trên banner trang chủ
 const HERO_DURATION = 6500;
+const HEALTH_INTERVAL = 10 * 60 * 1000; // /health chạm CSDL: gọi dày thì Neon không ngủ được, hết giờ chạy miễn phí
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Ảnh sản phẩm (khớp giới hạn của backend)
 const MAX_PRODUCT_IMAGES = 8;
@@ -659,7 +660,11 @@ async function router() {
   const { path, query, full } = parseHash();
   let route = matchRoute(path);
 
-  if (route.roles && state.token && !state.user) await loadMe();
+  if ((route.auth || route.roles) && state.token && !state.user) {
+    await loadMe();
+    // Máy chủ lỗi nên chưa biết vai trò: cho thử lại, không báo nhầm "không có quyền" hay bắt đăng nhập lại
+    if (state.token && !state.user) route = { view: 'unavailable', params: [] };
+  }
   if (route.auth && !state.token) {
     toast(route.view === 'product' ? 'Vui lòng đăng nhập để xem chi tiết sản phẩm.' : 'Vui lòng đăng nhập để tiếp tục.', 'error');
     redirect(`/login?redirect=${encodeURIComponent(full)}`);
@@ -1153,9 +1158,10 @@ function flyToCart(img) {
 
 // Cập nhật giá, tồn kho mới nhất cho các sản phẩm trong giỏ
 async function refreshCartProducts() {
-  const results = await Promise.allSettled(state.cart.map((it) => api(`/api/products/${it.productId}`)));
+  const items = [...state.cart]; // giỏ có thể bị thêm/xóa trong lúc chờ, không tra lại state.cart theo vị trí
+  const results = await Promise.allSettled(items.map((it) => api(`/api/products/${it.productId}`)));
   results.forEach((result, i) => {
-    const item = state.cart[i];
+    const item = items[i];
     if (result.status === 'fulfilled') {
       const p = result.value.data;
       remember([p]);
@@ -2856,7 +2862,7 @@ async function submitPassword(form, button) {
   setBusy(button, true, 'Đang lưu...');
   try {
     const res = await api('/api/auth/password', { method: 'PUT', body });
-    state.user.has_password = true;
+    setSession(res.token, { ...state.user, has_password: true }); // đổi mật khẩu xong token cũ hết hiệu lực
     toast(res.message);
     ACCOUNT_TABS.password();
   } catch (err) {
@@ -2936,8 +2942,9 @@ function openAddressForm(addr = null) {
        <div class="field"><label for="adPhone">Số điện thoại</label>
          <input class="input" id="adPhone" name="phone" type="tel" value="${esc(addr?.phone ?? state.user?.phone ?? '')}" required></div>
        <div class="field"><label for="adDetail">Địa chỉ chi tiết</label>
-         <textarea class="input" id="adDetail" name="detailAddress" rows="3" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố" required>${esc(addr?.detail_address ?? '')}</textarea></div>
-       <label class="check"><input type="checkbox" class="cbx" name="isDefault" ${addr?.is_default || !state.addresses.length ? 'checked' : ''}> Đặt làm địa chỉ mặc định</label>
+         <textarea class="input" id="adDetail" name="detailAddress" rows="3" maxlength="1000" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố" required>${esc(addr?.detail_address ?? '')}</textarea></div>
+       <label class="check"><input type="checkbox" class="cbx" name="isDefault" ${addr?.is_default || !state.addresses.length ? 'checked disabled' : ''}> Đặt làm địa chỉ mặc định</label>
+       ${addr?.is_default && state.addresses.length > 1 ? '<p class="hint">Muốn đổi, hãy đặt một địa chỉ khác làm mặc định.</p>' : ''}
        <div class="modal-actions">
          <button type="button" class="btn" data-action="modal-close">Trở lại</button>
          <button type="submit" class="btn btn--solid">Hoàn thành</button>
@@ -3681,6 +3688,7 @@ const VIEWS = {
   sell: viewSell,
   admin: viewAdmin,
   forbidden: async ({ params }) => renderForbidden(params),
+  unavailable: async () => renderError(new Error('Không tải được thông tin tài khoản. Vui lòng thử lại sau ít phút.')),
   notFound: async () => renderNotFound(),
 };
 
@@ -4003,7 +4011,7 @@ async function boot() {
   switchCart(cartOwnerOf(state.token)); // cũng vẽ lại số trên biểu tượng giỏ hàng
   renderAccountMenu();
   checkHealth();
-  setInterval(checkHealth, 15000);
+  setInterval(() => document.hidden || checkHealth(), HEALTH_INTERVAL);
   await loadMe();
   ensureCategories().catch(() => {}); // liên kết danh mục ở footer & menu di động
   router();

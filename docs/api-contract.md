@@ -176,6 +176,7 @@ Giao diện lấy Client ID để hiện nút Google: `{ "status": "success", "d
 
 - Tài khoản tạo bằng Google chưa có mật khẩu thì bỏ qua `currentPassword` (đặt mật khẩu lần đầu).
 - Sai mật khẩu hiện tại, mật khẩu mới yếu, nhập lại không khớp hoặc trùng mật khẩu cũ: `400`.
+- Đổi (hoặc đặt lại) mật khẩu xong, mọi token cấp trước đó trả `401`. Phản hồi có `token` mới để thiết bị đang dùng không phải đăng nhập lại.
 
 ### `POST /api/auth/forgot-password`
 Quên mật khẩu: gửi liên kết đặt lại qua email. Body: `{ "email": "user@auramall.vn" }`.
@@ -488,7 +489,7 @@ Tạo đơn hàng mới với cơ chế trừ kho nguyên tử (Atomic decrement
   "status": "success",
   "message": "Tạo đơn hàng thành công!",
   "orderId": 15,
-  "orderCode": "AUR-20261103-8F4C",
+  "orderCode": "AUR-20261103-8F4C2A91BD",
   "product": {
     "id": 1,
     "name": "Bàn phím cơ không dây AKKO 3087",
@@ -513,7 +514,8 @@ Tạo đơn hàng mới với cơ chế trừ kho nguyên tử (Atomic decrement
 }
 ```
 
-- Không gửi token (k6 loadtest): đơn của khách vãng lai, `user_id` = NULL, không gán vào tài khoản nào.
+- Không gửi token (k6 loadtest): đơn của khách vãng lai, `user_id` = NULL, không gán vào tài khoản nào. Có gửi token nhưng token hết hạn: `401`, không tạo đơn.
+- `400`: quá 100 sản phẩm khác nhau, tên người nhận quá 100 ký tự, số điện thoại sai định dạng, hoặc tổng tiền vượt 9.999.999.999 VND.
 
 - **Response `409 Conflict` (Hết hàng - đúng câu thông báo yêu cầu tại Page 3 PDF)**:
 ```json
@@ -536,7 +538,7 @@ Tạo đơn hàng mới với cơ chế trừ kho nguyên tử (Atomic decrement
   "data": [
     {
       "id": 15,
-      "order_code": "AUR-20261103-8F4C",
+      "order_code": "AUR-20261103-8F4C2A91BD",
       "quantity": 1,
       "total_price": 1250000,
       "shipping_fee": 0,
@@ -709,6 +711,8 @@ Chỉnh sửa địa chỉ nhận hàng.
 }
 ```
 
+- Sổ địa chỉ luôn có đúng một địa chỉ mặc định: gửi `isDefault: false` cho địa chỉ đang là mặc định thì nó vẫn là mặc định, muốn đổi hãy đặt địa chỉ khác làm mặc định.
+
 ---
 
 ### `DELETE /api/user/addresses/:id`
@@ -737,7 +741,7 @@ Quyền `seller`/`admin`. Mỗi dòng là một sản phẩm của shop trong m�
   "summary": { "orders": 1, "itemsSold": 2, "revenue": 598000 },
   "data": [
     {
-      "order_id": 15, "order_code": "AUR-20261105-F362", "status": "CREATED",
+      "order_id": 15, "order_code": "AUR-20261105-F3621C07AE", "status": "CREATED",
       "buyer_username": "auramall_user", "recipient_name": "Nguyễn Văn A",
       "recipient_phone": "0969795794", "shipping_address": "Hà Nội",
       "product_id": 22, "product_name": "Áo Polo Nam AuraMall Classic Cotton",

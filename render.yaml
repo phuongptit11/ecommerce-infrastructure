@@ -14,7 +14,7 @@ services:
     region: singapore
     buildCommand: npm ci --prefix backend --omit=dev
     startCommand: node scripts/init-cloud-db.js && node backend/server.js
-    healthCheckPath: /health
+    healthCheckPath: /healthz # không chạm CSDL: Render gọi vài giây một lần, dùng /health thì Neon không bao giờ được ngủ
     envVars:
       - key: NODE_VERSION
         value: "22"

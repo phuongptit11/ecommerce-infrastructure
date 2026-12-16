@@ -16,7 +16,7 @@ const BASE_URL = __ENV.BASE_URL || 'https://duytu205.id.vn';
 
 export default function () {
   const payload = JSON.stringify({
-    identifier: 'auramall_user',
+    login: 'auramall_user',
     password: 'Password123',
   });
   const res = http.post(`${BASE_URL}/api/auth/login`, payload, {
