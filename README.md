@@ -414,12 +414,13 @@ SELECT id, user_id, total_amount, status FROM orders ORDER BY id DESC LIMIT 5;
 
 ## 10. KIỂM THỬ TỰ ĐỘNG VÀ CI (GITHUB ACTIONS)
 
-Mỗi lần push hoặc mở pull request vào `main`, GitHub Actions chạy [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 2 job:
+Mỗi lần push hoặc mở pull request vào `main`, GitHub Actions chạy [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 2 job kiểm thử; push lên nhánh `NguyenDuyTu` thì có thêm job deploy:
 
 | Job | Nội dung |
 | :--- | :--- |
 | **Test API** | Chạy 25 test trong [backend/test/api.test.js](backend/test/api.test.js) với PostgreSQL 15 thật: đăng ký/đăng nhập, chặn JWT giả hoặc hết hạn, phân quyền 3 vai trò, lọc và phân trang sản phẩm, đặt hàng trừ kho, hoàn tác transaction khi một sản phẩm trong đơn hết hàng, 20 đơn đặt cùng lúc không bán vượt tồn kho, admin hủy đơn thì hoàn kho. Kiểm tra thêm cú pháp `frontend/app.js` và các script `.sh`. |
 | **Docker Compose** | Build image, dựng Nginx + 3 bản sao backend + PostgreSQL như khi chạy thật, rồi chạy [scripts/smoke-test.sh](scripts/smoke-test.sh): gọi API qua Nginx, đăng nhập tài khoản mẫu, kiểm tra header bảo mật và việc Nginx chia tải cho đủ 3 bản sao. |
+| **Deploy lên Render** | Chỉ chạy khi push lên nhánh `NguyenDuyTu` và 2 job trên đều đạt. Gọi Deploy Hook của Render (Secret `RENDER_DEPLOY_HOOK`), rồi chờ tới khi `/health` của website báo đúng commit vừa push. |
 
 ### Theo dõi uptime và giữ bản Render không ngủ
 

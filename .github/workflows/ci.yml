@@ -2,6 +2,7 @@
 #   1. api-test:     test API (node:test) với PostgreSQL 15 thật; kiểm tra cú pháp frontend và script shell
 #   2. docker-smoke: build image, dựng đủ 3 tầng Nginx -> 3 bản sao backend -> PostgreSQL bằng docker compose,
 #                    rồi gọi thử qua Nginx như người dùng thật (scripts/smoke-test.sh)
+#   3. deploy:       chỉ khi push lên nhánh NguyenDuyTu và 2 bước trên đạt: deploy lên Render, chờ web chạy đúng commit
 name: CI
 
 on:
@@ -90,3 +91,45 @@ jobs:
       - name: Dọn dẹp
         if: always()
         run: docker compose down -v
+
+  # CD: test đạt hết mới deploy. Repo không thuộc tài khoản nối với Render nên Render không tự biết có code mới,
+  # phải gọi Deploy Hook (Render > auramall > Settings > Deploy Hook), lưu trong Secret RENDER_DEPLOY_HOOK của repo.
+  deploy:
+    name: Deploy lên Render
+    needs: docker-smoke
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/NguyenDuyTu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Gọi Deploy Hook của Render
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          HOOK=$(tr -d '[:space:]' <<< "$HOOK")
+          if [[ -z $HOOK ]]; then
+            echo "::error::Chưa có Secret RENDER_DEPLOY_HOOK (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 -X POST "$HOOK&ref=$GITHUB_SHA")
+          echo "Render trả về mã $code"
+          if [[ $code != 2* ]]; then
+            echo "::error::Render không nhận lệnh deploy (mã $code). Kiểm tra lại địa chỉ Deploy Hook."
+            exit 1
+          fi
+
+      - name: Chờ website chạy đúng commit này
+        env:
+          SITE: https://duytu205.id.vn
+        run: |
+          want=${GITHUB_SHA::7}
+          for i in {1..45}; do
+            got=$(curl -s --max-time 30 "$SITE/health" | jq -r '.commit // empty' 2>/dev/null || true)
+            if [[ $got == "$want" ]]; then
+              echo "$SITE đang chạy commit $want"
+              exit 0
+            fi
+            echo "Lần $i: website đang chạy '${got:-chưa phản hồi}', chờ $want"
+            sleep 15
+          done
+          echo "::error::Website chưa chạy commit $want. Xem log tại Render > auramall > Deploys."
+          exit 1

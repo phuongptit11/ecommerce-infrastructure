@@ -110,6 +110,7 @@ module.exports = {
           status: { type: 'string', example: 'UP' },
           service: { type: 'string', example: 'ecommerce-backend' },
           database: { type: 'string', example: 'CONNECTED' },
+          commit: { type: 'string', description: 'Commit đang chạy (chỉ có trên Render)', example: '33ac540' },
           uptime: { type: 'number', example: 124.5 },
           timestamp: { type: 'string', format: 'date-time' },
         },

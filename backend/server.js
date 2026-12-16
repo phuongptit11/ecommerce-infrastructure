@@ -605,6 +605,8 @@ app.get('/health', async (req, res) => {
       database: 'CONNECTED',
       // Cách gửi email quên mật khẩu: brevo / smtp / log (log = chưa cấu hình, email không tới người dùng)
       email: MAIL_TRANSPORT,
+      // Commit đang chạy (Render tự đặt biến này): bước deploy trong ci.yml dùng để biết web đã lên bản mới
+      commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7),
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
     });
