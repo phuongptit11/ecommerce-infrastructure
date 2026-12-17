@@ -35,7 +35,7 @@ Hệ thống mô phỏng kiến trúc hạ tầng TMĐT phân vùng mạng 3 t�
 | **Dịch vụ Email** | `nodemailer` | `10.3.1` | Gửi email khôi phục mật khẩu qua Gmail API / SMTP / Brevo API. |
 | **Tài liệu API** | Swagger UI Express | `^5.0.1` | Tự động sinh giao diện tài liệu OpenAPI tương tác tại `/api/docs/`. |
 | **Ảo hóa & Đóng gói** | Docker Engine & Docker Compose | `Docker 24+` / `Compose v2` | Cô lập mạng (`public_net`, `private_net`), quản lý volume, scale-out service. |
-| **Kiểm thử hiệu năng** | Grafana k6 | `v0.50+` | Đo tải 3 mức (20 VUs, 100 VUs, 200 VUs) với tác vụ Đọc danh mục và Ghi đơn hàng. |
+| **Kiểm thử hiệu năng** | Grafana k6 | `v0.50+` | 7 kịch bản đo tải: Đọc danh mục, Ghi đơn hàng và Hỗn hợp (3 mức 20, 100, 300 VU), Spike, Breakpoint, Soak, Đăng nhập. |
 | **Hạ tầng Mạng Cloud** | Cloudflare Tunnel (`cloudflared`) | `2026.12.0` | Kết nối tunnel bảo mật ra Internet qua tên miền riêng kèm SSL/TLS 1.3 miễn phí. |
 | **Nền tảng Cloud 24/7** | Render Cloud | Singapore Region | Web Service phục vụ website 24/7, kết nối CSDL PostgreSQL 18 trên Neon (Singapore). |
 
@@ -335,7 +335,7 @@ Hệ thống đã xây dựng sẵn script kiểm thử tự động độc lậ
 Kiểm tra danh sách đơn hàng đã được người mua đặt trên hệ thống:
 ```bash
 docker exec -i ecommerce_database psql -U ecommerce_user -d ecommerce_db -c "
-SELECT id, user_id, total_amount, status, created_at FROM orders ORDER BY id DESC LIMIT 5;"
+SELECT id, order_code, user_id, final_total, status, created_at FROM orders ORDER BY id DESC LIMIT 5;"
 ```
 *(Ghi nhận số lượng đơn hàng hiện tại: `SELECT COUNT(*) FROM orders;`)*
 
@@ -377,13 +377,13 @@ Truy vấn lại cơ sở dữ liệu để xác nhận đơn hàng đã đượ
 docker exec -i ecommerce_database psql -U ecommerce_user -d ecommerce_db -c "
 SELECT COUNT(*) AS total_orders FROM orders;
 SELECT COUNT(*) AS total_order_items FROM order_items;
-SELECT id, user_id, total_amount, status FROM orders ORDER BY id DESC LIMIT 5;
+SELECT id, order_code, user_id, final_total, status FROM orders ORDER BY id DESC LIMIT 5;
 "
 ```
 * **Tiêu chuẩn nghiệm thu:**
   - Toàn bộ số lượng đơn hàng và chi tiết đơn hàng khớp 100% so với trước khi xóa.
   - Ứng dụng Web truy cập bình thường, người mua xem lại được đơn hàng trên màn hình "Đơn mua".
-  - Kiểm tra trạng thái hệ thống: `curl http://localhost/health` $\rightarrow$ `{"status":"ok"}`.
+  - Kiểm tra trạng thái hệ thống: `curl http://localhost/health` $\rightarrow$ `{"status":"UP","database":"CONNECTED",...}`.
 
 ---
 
@@ -409,18 +409,18 @@ SELECT id, user_id, total_amount, status FROM orders ORDER BY id DESC LIMIT 5;
 * **Sơ đồ kiến trúc hạ tầng Draw.io:** [docs/architecture.drawio](docs/architecture.drawio)
 * **Kịch bản kiểm thử API REST Client:** [docs/api-test.http](docs/api-test.http)
 * **Thư mục Postman Collection:** [postman/](postman/)
-* **Kịch bản Sao lưu & Phục hồi CSDL:** `bash scripts/backup.sh` và `bash scripts/restore.sh <file_backup>`
+* **Kịch bản Sao lưu & Phục hồi CSDL:** `bash scripts/backup.sh` và `bash scripts/restore.sh <file_backup>` (CSDL Docker); `bash scripts/backup-cloud.sh` và `bash scripts/restore-cloud.sh <file_backup>` (CSDL Neon của website, đọc `DATABASE_URL_UNPOOLED` trong `.env`)
 * **Bản quyền hình ảnh sản phẩm:** [frontend/images/products/CREDITS.md](frontend/images/products/CREDITS.md)
 
 ---
 
 ## 10. KIỂM THỬ TỰ ĐỘNG VÀ CI (GITHUB ACTIONS)
 
-Mỗi lần push hoặc mở pull request vào `main`, GitHub Actions chạy [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 2 job kiểm thử; push lên nhánh `NguyenDuyTu` thì có thêm job deploy:
+Mỗi lần push lên bất kỳ nhánh nào hoặc mở pull request vào `main`, GitHub Actions chạy [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 2 job kiểm thử; push lên nhánh `NguyenDuyTu` thì có thêm job deploy:
 
 | Job | Nội dung |
 | :--- | :--- |
-| **Test API** | Chạy 25 test trong [backend/test/api.test.js](backend/test/api.test.js) với PostgreSQL 15 thật: đăng ký/đăng nhập, chặn JWT giả hoặc hết hạn, phân quyền 3 vai trò, lọc và phân trang sản phẩm, đặt hàng trừ kho, hoàn tác transaction khi một sản phẩm trong đơn hết hàng, 20 đơn đặt cùng lúc không bán vượt tồn kho, admin hủy đơn thì hoàn kho. Kiểm tra thêm cú pháp `frontend/app.js` và các script `.sh`. |
+| **Test API** | Chạy 44 test trong [backend/test/api.test.js](backend/test/api.test.js) với PostgreSQL 15 thật: đăng ký/đăng nhập, chặn JWT giả hoặc hết hạn, đổi hoặc đặt lại mật khẩu thì phiên cũ hết hiệu lực, đăng nhập Google, hồ sơ và sổ địa chỉ, phân quyền 3 vai trò, tìm kiếm, lọc và phân trang sản phẩm, đặt hàng trừ kho, hoàn tác transaction khi một sản phẩm trong đơn hết hàng, 20 đơn đặt cùng lúc không bán vượt tồn kho, mã đơn không trùng khi trong ngày có rất nhiều đơn, admin hủy đơn thì hoàn kho. Kiểm tra thêm cú pháp `frontend/app.js` và các script `.sh`. |
 | **Docker Compose** | Build image, dựng Nginx + 3 bản sao backend + PostgreSQL như khi chạy thật, rồi chạy [scripts/smoke-test.sh](scripts/smoke-test.sh): gọi API qua Nginx, đăng nhập tài khoản mẫu, kiểm tra header bảo mật và việc Nginx chia tải cho đủ 3 bản sao. |
 | **Deploy lên Render** | Chỉ chạy khi push lên nhánh `NguyenDuyTu` và 2 job trên đều đạt. Gọi Deploy Hook của Render (Secret `RENDER_DEPLOY_HOOK`), rồi chờ tới khi `/health` của website báo đúng commit vừa push. |
 
@@ -431,6 +431,7 @@ Mỗi lần push hoặc mở pull request vào `main`, GitHub Actions chạy [.g
 - Bật: *Settings → Secrets and variables → Actions → Variables*, tạo biến `UPTIME_URL` = `https://duytu205.id.vn`.
 - Lịch chỉ chạy trên nhánh `main`: workflow bắt đầu chạy sau khi được merge vào `main`. Sau đó có thể chạy thử ngay ở tab *Actions → Uptime → Run workflow*.
 - Gói Free của Render có 750 giờ chạy mỗi tháng cho mỗi workspace; giữ một service thức cả tháng tốn khoảng 744 giờ. Nếu cùng workspace còn một service Free khác cũng được giữ thức thì đổi cron trong file thành `*/30 * * * *`.
+- `/health` có truy vấn CSDL: gọi 10 phút một lần khiến Neon thức khoảng nửa thời gian, dùng gần hết 100 CU-giờ miễn phí mỗi tháng. CSDL đang ở Neon gói Free nên đổi cron thành `*/30 * * * *` trước khi bật. Health check của chính Render gọi `/healthz` (không chạm CSDL), nên không tốn hạn mức này.
 
 ### Chạy test trên máy
 

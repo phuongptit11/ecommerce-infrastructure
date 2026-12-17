@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# KỊCH BẢN SAO LƯU CƠ SỞ DỮ LIỆU CLOUD (RENDER POSTGRESQL) - AURAMALL
+# KỊCH BẢN SAO LƯU CƠ SỞ DỮ LIỆU CLOUD (NEON POSTGRESQL) - AURAMALL
 # Dự án: Thiết kế hạ tầng CNTT cho hệ thống Thương mại Điện tử (Đề tài 07)
 # Thực hiện: SV3 (Database) - Mạc Đức Dương
 # ==============================================================================
@@ -15,9 +15,11 @@ set -eo pipefail
 #    làm lệnh export $(... | xargs) cũ báo lỗi và dừng script.
 if [ -f .env ]; then
     for v in DATABASE_URL_UNPOOLED RENDER_DB_URL DATABASE_URL; do
-        val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r')
+        # Biến không có trong .env thì grep trả mã lỗi: bỏ qua, xét biến kế tiếp.
+        # Thiếu "|| true" thì với pipefail, script thoát im lặng (mã 1) khi .env thiếu một trong 3 biến
+        val=$(grep -m1 "^${v}=" .env | cut -d= -f2- | tr -d '\r') || true
         val=${val#\"}; val=${val%\"}
-        [ -n "$val" ] && export "$v=$val"
+        if [ -n "$val" ]; then export "$v=$val"; fi
     done
 fi
 
@@ -26,8 +28,8 @@ CLOUD_DB_URL="${1:-${DATABASE_URL_UNPOOLED:-${RENDER_DB_URL:-$DATABASE_URL}}}"
 
 if [ -z "$CLOUD_DB_URL" ]; then
     echo "======================================================================"
-    echo "LỖI: Chưa cấu hình chuỗi kết nối CSDL Render!"
-    echo "Cách 1: Khai báo vào file .env:"
+    echo "LỖI: Chưa cấu hình chuỗi kết nối CSDL cloud!"
+    echo "Cách 1: Khai báo vào file .env (Neon > Connect, tắt Connection pooling):"
     echo "  DATABASE_URL_UNPOOLED=\"postgresql://USER:MAT_KHAU@HOST/DB?sslmode=require\""
     echo "Cách 2: Truyền trực tiếp URL vào tham số lệnh:"
     echo "  bash scripts/backup-cloud.sh \"postgresql://...\""
@@ -35,7 +37,7 @@ if [ -z "$CLOUD_DB_URL" ]; then
     exit 1
 fi
 
-# Tự động bổ sung ?sslmode=require nếu chưa có (Render bắt buộc SSL)
+# Tự động bổ sung ?sslmode=require nếu chưa có (Neon bắt buộc SSL)
 if [[ "$CLOUD_DB_URL" != *"sslmode="* ]]; then
     if [[ "$CLOUD_DB_URL" == *"?"* ]]; then
         CLOUD_DB_URL="${CLOUD_DB_URL}&sslmode=require"
@@ -52,7 +54,7 @@ PG_IMAGE="postgres:18-alpine" # pg_dump phải mới bằng hoặc hơn máy ch�
 
 mkdir -p "$BACKUP_DIR"
 
-echo ">>> [CLOUD BACKUP] Đang kết nối tới CSDL Render qua Internet..."
+echo ">>> [CLOUD BACKUP] Đang kết nối tới CSDL cloud (Neon) qua Internet..."
 echo ">>> Mục tiêu: Sao lưu toàn phần CSDL phục vụ website https://duytu205.id.vn"
 
 # 3. Thực thi pg_dump logic stream qua Docker container
@@ -76,4 +78,4 @@ fi
 # 5. Dọn dẹp bản sao lưu cũ > 7 ngày
 find "$BACKUP_DIR" -type f -name "auramall_render_backup_*.sql.gz" -mtime +$RETENTION_DAYS -exec rm -f {} \;
 
-echo ">>> HOÀN TẤT SAO LƯU CSDL CLOUD RENDER!"
+echo ">>> HOÀN TẤT SAO LƯU CSDL CLOUD!"
