@@ -143,29 +143,32 @@ echo ">>> HOÀN TẤT TOÀN BỘ 7 KỊCH BẢN KIỂM THỬ!"
 
 ---
 
-## 5. HƯỚNG DẪN CHẠY ĐƠN LẺ TỪNG KỊCH BẢN TRỌNG TÂM (DÙNG CHO QUAY VIDEO DEMO)
+## 5. HƯỚNG DẪN CHẠY ĐƠN LẺ ĐẦY ĐỦ 7 KỊCH BẢN (TỰ ĐO LẠI KT2 & QUAY DEMO)
 
-Khi quay video demo hoặc gỡ lỗi hệ thống, bạn có thể thực thi trực tiếp từng câu lệnh sau trên PowerShell / Terminal:
+Khi cần tự đo lại từng kịch bản (hoặc quay video demo, gỡ lỗi từng API), bạn đứng tại thư mục gốc dự án (`D:\Projects\ecommerce-infrastructure`) và chạy trực tiếp từng lệnh dưới đây trên PowerShell / Terminal.
+
+> [!NOTE]
+> Thay `https://duytu205.id.vn` bằng `http://localhost` nếu bạn muốn đo kiểm trên cụm Docker Compose cục bộ (`docker compose up -d --build --scale backend=3 --wait`) để tránh ghi đơn thật lên website.
 
 ### 5.1. Lệnh 1: Đo tải Tác vụ Đọc thuần túy (Read Throughput)
 ```powershell
 k6 run -e BASE_URL=https://duytu205.id.vn loadtest/test-read.js
 ```
-* **Tiến trình:** k6 bắn liên tục yêu cầu `GET /api/products` qua 3 nấc tải tăng dần: 20 VU (30s) $\rightarrow$ 100 VU (30s) $\rightarrow$ 300 VU (30s).
+* **Tiến trình:** k6 bắn liên tục yêu cầu `GET /api/products` qua 3 nấc tải tăng dần: 20 VU (30s) $\rightarrow$ 100 VU (30s) $\rightarrow$ 300 VU (40s).
 * **Mẹo quay video:** Quay trực tiếp 10 giây đầu cho thấy các thanh tiến trình chạy thật, sau đó dùng phần mềm dựng video **tua nhanh x4** đến khi hiện bảng Summary kết quả.
 * **Kỳ vọng kết quả:**
-  * Thông lượng: $\approx 70 - 75$ req/s.
+  * Thông lượng: $\approx 70 - 75$ req/s (trên Internet) hoặc $\approx 390$ req/s (Docker local).
   * Tỷ lệ lỗi: **`0.00%`** (100% mã 200 OK).
-  * Độ trễ $p(95)$: 20 VU $\approx 200-350ms$; 100 VU $\approx 1.0-1.5s$; 300 VU $\approx 3.0-4.5s$.
+  * Độ trễ $p(95)$: 20 VU $\approx 200-350ms$; 100 VU $\approx 1.0-1.5s$; 300 VU $\approx 3.0-4.5s$ (trên Render).
 
 ### 5.2. Lệnh 2: Đo tải Tác vụ Ghi đơn hàng đồng thời (Write Concurrency)
 ```powershell
 k6 run -e BASE_URL=https://duytu205.id.vn loadtest/test-write.js
 ```
-* **Tiến trình:** Mô phỏng hàng trăm người dùng ảo cùng bấm nút Đặt hàng (`POST /api/orders`) tranh chấp 19 sản phẩm mẫu.
+* **Tiến trình:** Mô phỏng hàng trăm người dùng ảo cùng bấm nút Đặt hàng (`POST /api/orders`) tranh chấp 19 sản phẩm mẫu qua 3 nấc 20 VU (30s) $\rightarrow$ 100 VU (30s) $\rightarrow$ 300 VU (40s).
 * **Kỳ vọng kết quả:**
-  * Thông lượng: $\approx 65 - 70$ req/s.
-  * Độ trễ $p(95)$: 20 VU $\approx 150-250ms$; 100 VU $\approx 1.0-1.4s$; 300 VU $\approx 4.5-5.5s$.
+  * Thông lượng: $\approx 65 - 70$ req/s (trên Internet) hoặc $\approx 350 - 395$ req/s (Docker local).
+  * Độ trễ $p(95)$: 20 VU $\approx 150-250ms$; 100 VU $\approx 1.0-1.4s$; 300 VU $\approx 4.5-5.5s$ (trên Render).
   * `http_req_failed`: **`0.00%`**. Kịch bản đã tính mã 400/409 (hết hàng) là phản hồi hợp lệ, nên nếu chỉ số này khác 0 thì đó là **lỗi máy chủ thật**, cần xem log backend.
   * **Đính chính:** Bản cũ của tài liệu này giải thích tỷ lệ 11% - 16% là "từ chối hợp lệ do hết hàng". Điều đó không đúng: đó là lỗi 500 do trùng mã đơn hàng, đã sửa ngày 16/12/2026 (xem mục 6.2).
 
@@ -173,7 +176,7 @@ k6 run -e BASE_URL=https://duytu205.id.vn loadtest/test-write.js
 ```powershell
 k6 run -e BASE_URL=https://duytu205.id.vn loadtest/stress-breakpoint.js
 ```
-* **Tiến trình:** Chạy 4 nấc bậc thang liên tục không nghỉ trong đúng **65 giây**: `100 VU` (15s) $\rightarrow$ `200 VU` (15s) $\rightarrow$ `400 VU` (15s) $\rightarrow$ `600 VU` (15s).
+* **Tiến trình:** Chạy 4 nấc bậc thang liên tục không nghỉ trong đúng **60 giây** (kèm gracefulStop): `100 VU` (15s) $\rightarrow$ `200 VU` (15s) $\rightarrow$ `400 VU` (15s) $\rightarrow$ `600 VU` (15s).
 * **Kỳ vọng kết quả đắt giá nhất:**
   * Nấc 100 & 200 VU: Xử lý nhẹ nhàng, 0% lỗi.
   * Nấc 400 VU: Số lượng request hoàn thành **đạt đỉnh cao nhất** ($\approx 1.553$ reqs/15s) $\rightarrow$ **ĐÂY LÀ ĐIỂM BÃO HÒA THÔNG LƯỢNG (SATURATION POINT)**.
@@ -184,8 +187,38 @@ k6 run -e BASE_URL=https://duytu205.id.vn loadtest/stress-breakpoint.js
 ```powershell
 k6 run -e BASE_URL=https://duytu205.id.vn loadtest/spike-test.js
 ```
-* **Tiến trình:** 10 VU bình thường $\rightarrow$ vọt **400 VU chỉ trong 3 giây** (duy trì 20s) $\rightarrow$ rút đột ngột về lại 10 VU.
-* **Kỳ vọng kết quả:** Đỉnh sốc $p(95) \approx 4.49s$ ($< 5s$), sau khi hết sốc tải, độ trễ **lập tức hạ về 104ms**. Chứng minh khả năng **tự hồi phục (Self-healing)** tuyệt vời của hạ tầng.
+* **Tiến trình:** 10 VU bình thường (15s) $\rightarrow$ vọt **400 VU chỉ trong 3 giây** (duy trì 20s, rút về 10 VU trong 5s) $\rightarrow$ theo dõi hồi phục ở 10 VU (15s). Tổng thời gian $\approx 58$ giây.
+* **Kỳ vọng kết quả:** Đỉnh sốc $p(95) < 5s$ ($\approx 4.49s$ trên Render), sau khi hết sốc tải, độ trễ **lập tức hạ về $\approx 104ms$** (`< 1s`). Chứng minh khả năng **tự hồi phục (Self-healing)** của hạ tầng.
+
+### 5.5. Lệnh 5: Đo tải Luồng người dùng tổng hợp (Mix Load 80% Đọc / 20% Ghi)
+```powershell
+k6 run -e BASE_URL=https://duytu205.id.vn loadtest/ecommerce.js
+```
+* **Tiến trình:** Mô phỏng người dùng thực tế trong **100 giây** qua 3 mức tải tăng dần: `20 VU` (30s) $\rightarrow$ `100 VU` (30s) $\rightarrow$ `300 VU` (40s), trong đó **80% request** gọi `GET /api/products` và **20% request** gọi `POST /api/orders`.
+* **Ngưỡng SLA trong script:** `p(95) < 1500ms` và `http_req_failed < 5%` cho từng mức tải (`1_20VU`, `2_100VU`, `3_300VU`).
+* **Kỳ vọng kết quả:**
+  * Mức 20 VU & 100 VU đạt chuẩn SLA (`p(95) < 1.5s`).
+  * `http_req_failed` ở mức **`0.00%`** (hoặc rất thấp, vì mã 400/409 hết hàng đã được loại khỏi tỷ lệ lỗi server).
+
+### 5.6. Lệnh 6: Đo tải Sức bền dài hạn (Soak / Endurance Test)
+```powershell
+k6 run -e BASE_URL=https://duytu205.id.vn loadtest/soak-endurance.js
+```
+* **Tiến trình:** Duy trì liên tục **80 VU trong 5 phút (`5m`)** gọi `GET /api/products?page=1&limit=10` để kiểm tra rò rỉ bộ nhớ (Memory Leak) và tràn Connection Pool.
+* **Ngưỡng SLA trong script:** `http_req_duration p(95) < 1500ms`, `http_req_failed < 1%` (`rate < 0.01`).
+* **Kỳ vọng kết quả:**
+  * Độ trễ $p(95)$ giữ ổn định suốt 5 phút (`< 1.5s`, thực tế $\approx 677ms$ trên Render hoặc $\approx 6ms$ trên Docker local).
+  * `http_req_failed = 0.00%`, `checks_succeeded = 100.00%`.
+
+### 5.7. Lệnh 7: Đo tải Xác thực đăng nhập (Auth Stress Test)
+```powershell
+k6 run -e BASE_URL=https://duytu205.id.vn loadtest/auth-stress.js
+```
+* **Tiến trình:** Chạy **40 giây** qua 2 nấc tải cố định vào `POST /api/auth/login` với tài khoản mẫu (`login: 'auramall_user'`, `password: 'Password123'`): `20 VU` (20s) $\rightarrow$ `100 VU` (20s).
+* **Ngưỡng SLA trong script:** `Login_20VU: p(95) < 2000ms`; `Login_100VU: p(95) < 5000ms`.
+* **Kỳ vọng kết quả:**
+  * Vì kịch bản gửi đúng trường `login` (đã sửa từ `identifier`), mỗi request sẽ đi qua bước truy vấn DB và băm mật khẩu `PBKDF2-SHA512` (10.000 vòng) để trả về mã `200 OK` (100% check `Login phản hồi (200 hoặc 401)` đạt).
+  * Trên Docker local (3 bản sao backend): `p(95) ~ 11-14ms`, `0.00%` lỗi. Trên Render (1 bản sao): có thể quan sát rõ tải CPU tăng ở mức `100 VU`.
 
 ---
 

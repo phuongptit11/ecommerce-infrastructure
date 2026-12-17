@@ -73,7 +73,8 @@ echo ">>> [CLOUD RESTORE] Đang giải nén luồng và nạp dữ liệu lên c
 
 # 4. Thực thi nạp dữ liệu vào Cloud (lọc bỏ các câu lệnh yêu cầu quyền role postgres, và tham số pg_attver
 #    riêng của Render mà PostgreSQL ở nơi khác báo "unrecognized parameter")
-FILTER_CMD="grep -vE '^(SET ROLE|ALTER[[:space:]]+.*OWNER[[:space:]]+TO[[:space:]]+postgres|ALTER[[:space:]]+DEFAULT[[:space:]]+PRIVILEGES[[:space:]]+FOR[[:space:]]+ROLE[[:space:]]+postgres|ALTER TABLE ONLY [^ ]+ ALTER COLUMN [^ ]+ SET [(]pg_attver=)'"
+# FILTER_CMD="grep -vE '^(SET ROLE|ALTER[[:space:]]+.*OWNER[[:space:]]+TO[[:space:]]+postgres|ALTER[[:space:]]+DEFAULT[[:space:]]+PRIVILEGES[[:space:]]+FOR[[:space:]]+ROLE[[:space:]]+postgres|ALTER TABLE ONLY [^ ]+ ALTER COLUMN [^ ]+ SET [(]pg_attver=)'"
+FILTER_CMD="grep -viE '^(SET ROLE|ALTER[[:space:]]+.*OWNER[[:space:]]+TO|ALTER[[:space:]]+DEFAULT[[:space:]]+PRIVILEGES|ALTER TABLE ONLY [^ ]+ ALTER COLUMN [^ ]+ SET [(]pg_attver=)'"
 
 # psql cùng phiên bản với pg_dump trong backup-cloud.sh (bản sao lưu mới có lệnh mà psql cũ không hiểu).
 # --single-transaction: lỗi giữa chừng thì hoàn tác hết, website vẫn giữ nguyên dữ liệu cũ
