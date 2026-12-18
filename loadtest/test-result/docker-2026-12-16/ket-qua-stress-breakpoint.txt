@@ -1,0 +1,50 @@
+# Đã lược 515 dòng cảnh báo giống hệt dòng dưới đây (tổng cộng 516 kết nối bị từ chối)
+time="2026-12-16T20:55:54+07:00" level=warning msg="Request Failed" error="Get \"http://localhost:18080/api/products?page=1&limit=10\": dial tcp 127.0.0.1:18080: connectex: No connection could be made because the target machine actively refused it."
+
+
+  █ THRESHOLDS 
+
+    http_req_failed{muc:100_VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc:200_VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc:400_VU}
+    ✓ 'rate<0.05' rate=0.97%
+
+    http_req_failed{muc:600_VU}
+    ✓ 'rate<0.05' rate=1.64%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 53787  889.370219/s
+    checks_succeeded...: 99.04% 53271 out of 53787
+    checks_failed......: 0.95%  516 out of 53787
+
+    ✗ Status 200
+      ↳  99% — ✓ 53271 / ✗ 516
+
+    HTTP
+    http_req_duration..............: avg=65.41ms min=0s       med=11.33ms  max=1.31s p(90)=323.67ms p(95)=386.33ms
+      { expected_response:true }...: avg=66.05ms min=1.17ms   med=11.55ms  max=1.31s p(90)=329.5ms  p(95)=387.29ms
+    http_req_failed................: 0.95%  516 out of 53787
+      { muc:100_VU }...............: 0.00%  0 out of 4918
+      { muc:200_VU }...............: 0.00%  0 out of 9799
+      { muc:400_VU }...............: 0.97%  183 out of 18818
+      { muc:600_VU }...............: 1.64%  333 out of 20252
+    http_reqs......................: 53787  889.370219/s
+
+    EXECUTION
+    iteration_duration.............: avg=366.5ms min=301.27ms med=312.48ms max=1.63s p(90)=625.83ms p(95)=687.14ms
+    iterations.....................: 53787  889.370219/s
+    vus............................: 600    min=100          max=600 
+    vus_max........................: 1200   min=1200         max=1200
+
+    NETWORK
+    data_received..................: 459 MB 7.6 MB/s
+    data_sent......................: 5.3 MB 87 kB/s
+
+
+

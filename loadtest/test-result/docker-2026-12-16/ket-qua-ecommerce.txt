@@ -1,0 +1,56 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{muc_tai:1_20VU}
+    ✓ 'p(95)<1500' p(95)=9.85ms
+
+    http_req_duration{muc_tai:2_100VU}
+    ✓ 'p(95)<1500' p(95)=8.09ms
+
+    http_req_duration{muc_tai:3_300VU}
+    ✓ 'p(95)<1500' p(95)=17.23ms
+
+    http_req_failed{muc_tai:1_20VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc_tai:2_100VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc_tai:3_300VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 39398   393.03055/s
+    checks_succeeded...: 100.00% 39398 out of 39398
+    checks_failed......: 0.00%   0 out of 39398
+
+    ✓ POST status 201 hoặc 409
+    ✓ GET status 200
+
+    HTTP
+    http_req_duration..............: avg=7.04ms   min=1.05ms   med=5.57ms   max=152ms    p(90)=12ms     p(95)=15.62ms 
+      { expected_response:true }...: avg=7.04ms   min=1.05ms   med=5.57ms   max=152ms    p(90)=12ms     p(95)=15.62ms 
+      { muc_tai:1_20VU }...........: avg=5.98ms   min=2.37ms   med=5.02ms   max=61.02ms  p(90)=8.11ms   p(95)=9.85ms  
+      { muc_tai:2_100VU }..........: avg=4.95ms   min=1.14ms   med=4.44ms   max=27.32ms  p(90)=7.12ms   p(95)=8.09ms  
+      { muc_tai:3_300VU }..........: avg=7.67ms   min=1.05ms   med=6.1ms    max=152ms    p(90)=13.33ms  p(95)=17.23ms 
+    http_req_failed................: 0.00%  0 out of 39398
+      { muc_tai:1_20VU }...........: 0.00%  0 out of 1635
+      { muc_tai:2_100VU }..........: 0.00%  0 out of 8197
+      { muc_tai:3_300VU }..........: 0.00%  0 out of 29566
+    http_reqs......................: 39398  393.03055/s
+
+    EXECUTION
+    iteration_duration.............: avg=306.58ms min=102.87ms med=306.51ms max=606.71ms p(90)=467.07ms p(95)=487.34ms
+    iterations.....................: 39398  393.03055/s
+    vus............................: 8      min=2          max=300
+    vus_max........................: 400    min=400        max=400
+
+    NETWORK
+    data_received..................: 282 MB 2.8 MB/s
+    data_sent......................: 4.4 MB 44 kB/s
+
+
+

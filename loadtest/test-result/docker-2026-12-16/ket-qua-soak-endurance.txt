@@ -1,0 +1,37 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration
+    ✓ 'p(95)<1500' p(95)=6.13ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 47573   158.311444/s
+    checks_succeeded...: 100.00% 47573 out of 47573
+    checks_failed......: 0.00%   0 out of 47573
+
+    ✓ Ổn định 200 OK
+
+    HTTP
+    http_req_duration..............: avg=4.43ms   min=1.06ms   med=4.11ms   max=151.71ms p(90)=5.47ms   p(95)=6.13ms  
+      { expected_response:true }...: avg=4.43ms   min=1.06ms   med=4.11ms   max=151.71ms p(90)=5.47ms   p(95)=6.13ms  
+    http_req_failed................: 0.00%  0 out of 47573
+    http_reqs......................: 47573  158.311444/s
+
+    EXECUTION
+    iteration_duration.............: avg=504.98ms min=501.36ms med=504.55ms max=680.31ms p(90)=506.03ms p(95)=506.75ms
+    iterations.....................: 47573  158.311444/s
+    vus............................: 80     min=80         max=80
+    vus_max........................: 80     min=80         max=80
+
+    NETWORK
+    data_received..................: 410 MB 1.4 MB/s
+    data_sent......................: 4.7 MB 16 kB/s
+
+
+

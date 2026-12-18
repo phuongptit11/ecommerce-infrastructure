@@ -1,84 +1,118 @@
 <mxfile host="65bd71144e">
-    <diagram id="ecommerce-3tier-arch" name="Kien Truc Ha Tang 3 Tang AuraMall">
-        <mxGraphModel dx="524" dy="257" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" background="#F8FAFC" math="0" shadow="0">
+    <diagram id="ecommerce-3tier-arch" name="Kien Truc Ha Tang AuraMall 3 Tang">
+        <mxGraphModel dx="1457" dy="919" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1380" pageHeight="790" background="#F8FAFC" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
-                <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;fontColor=#1E293B;" value="KIẾN TRÚC HẠ TẦNG THƯƠNG MẠI ĐIỆN TỬ AURAMALL (ĐỀ TÀI 07)&#xa;Mô hình 3 tầng phân vùng mạng: Nginx (Web) -&gt; Node.js Express (App) -&gt; PostgreSQL (DB)" vertex="1">
-                    <mxGeometry height="50" width="800" x="180" y="20" as="geometry"/>
+                <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;fontStyle=1;fontColor=#0F172A;" value="KIẾN TRÚC HẠ TẦNG 3 TẦNG — HỆ THỐNG TMĐT AURAMALL&#xa;&lt;span style=&quot;font-size:12px;font-weight:normal;color:#475569;&quot;&gt;Phân vùng mạng (DMZ / Private) • Lưu trữ bền vững • Triển khai Hybrid &amp; Cloud (Cloudflare / Render / Vercel)&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="55" width="1320" x="30" y="15" as="geometry"/>
                 </mxCell>
-                <mxCell id="client-box" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=13;fontStyle=1;fillColor=#EFF6FF;strokeColor=#3B82F6;fontColor=#1E3A8A;rounded=1;arcSize=8;" value="CLIENT &amp; TESTING TIER" vertex="1">
-                    <mxGeometry height="480" width="220" x="40" y="90" as="geometry"/>
+                <mxCell id="zone-internet" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#EFF6FF;strokeColor=#3B82F6;fontColor=#1E3A8A;rounded=1;arcSize=5;startSize=28;" value="INTERNET &amp; DỊCH VỤ CLOUD" vertex="1">
+                    <mxGeometry height="555" width="250" x="30" y="85" as="geometry"/>
                 </mxCell>
-                <mxCell id="user-browser" parent="client-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#93C5FD;fontColor=#1E293B;rounded=1;" value="Web Browser / Mobile&#xa;(HTML5, CSS3, JS Vanilla SPA)&#xa;Port 80 HTTP" vertex="1">
-                    <mxGeometry height="70" width="180" x="20" y="60" as="geometry"/>
+                <mxCell id="user-browser" parent="zone-internet" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#60A5FA;fontColor=#0F172A;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Người dùng (Web / Mobile)&lt;/b&gt;&#xa;• Trình duyệt truy cập SPA&#xa;• Domain: duytu205.id.vn" vertex="1">
+                    <mxGeometry height="75" width="210" x="20" y="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="k6-loadtest" parent="client-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#F87171;fontColor=#991B1B;rounded=1;" value="k6 Load Testing Engine&#xa;(Flash Sale Stress Test&#xa;20 - 300 VUs)" vertex="1">
-                    <mxGeometry height="70" width="180" x="20" y="170" as="geometry"/>
+                <mxCell id="k6-loadtest" parent="zone-internet" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#F87171;fontColor=#991B1B;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Kiểm thử tải (Grafana k6)&lt;/b&gt;&#xa;• 7 kịch bản (Read / Write / Spike)&#xa;• Mô phỏng 20 → 600 VU" vertex="1">
+                    <mxGeometry height="70" width="210" x="20" y="135" as="geometry"/>
                 </mxCell>
-                <mxCell id="api-client" parent="client-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A78BFA;fontColor=#5B21B6;rounded=1;" value="Thunder Client / Postman&#xa;API Contract Verification&#xa;JSON REST Client" vertex="1">
-                    <mxGeometry height="70" width="180" x="20" y="280" as="geometry"/>
+                <mxCell id="cloudflare-edge" parent="zone-internet" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#F59E0B;fontColor=#0F172A;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Cloudflare Edge &amp; Tunnel&lt;/b&gt;&#xa;• DNS + CDN + chống DDoS&#xa;• SSL/TLS 1.3 Full/Strict&#xa;• cloudflared (ẩn IP thật)" vertex="1">
+                    <mxGeometry height="95" width="210" x="20" y="230" as="geometry"/>
                 </mxCell>
-                <mxCell id="dbeaver" parent="client-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#34D399;fontColor=#065F46;rounded=1;" value="DBeaver Database Tool&#xa;(Dev / DBA Access)&#xa;127.0.0.1:5432" vertex="1">
-                    <mxGeometry height="60" width="180" x="20" y="390" as="geometry"/>
+                <mxCell id="cloud-3rd-party" parent="zone-internet" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3B82F6;fontColor=#1E3A8A;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Cloud API Bên Thứ 3&lt;/b&gt;&#xa;• Google Identity (OAuth 2.0)&#xa;• Gmail API / Brevo API (Email)&#xa;• Giao tiếp ra ngoài qua HTTPS" vertex="1">
+                    <mxGeometry height="95" width="210" x="20" y="350" as="geometry"/>
                 </mxCell>
-                <mxCell id="web-tier-box" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=13;fontStyle=1;fillColor=#FEF3C7;strokeColor=#F59E0B;fontColor=#92400E;rounded=1;arcSize=8;" value="&lt;font style=&quot;font-size: 10px;&quot;&gt;TẦNG 1: WEB TIER (PUBLIC SUBNET - CỔNG 80)&lt;/font&gt;" vertex="1">
-                    <mxGeometry height="480" width="240" x="320" y="90" as="geometry"/>
+                <mxCell id="cloud-note" parent="zone-internet" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#DBEAFE;strokeColor=#93C5FD;fontColor=#1E40AF;rounded=1;align=center;fontSize=10;" value="Vùng ngoài mạng nội bộ&#xa;Chỉ đi qua cổng 80 / 443" vertex="1">
+                    <mxGeometry height="50" width="210" x="20" y="475" as="geometry"/>
                 </mxCell>
-                <mxCell id="nginx-proxy" parent="web-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#FCD34D;fontColor=#1E293B;rounded=1;align=left;spacingLeft=10;" value="Nginx 1.28 Alpine&#xa;Reverse Proxy &amp; Gateway&#xa;• Host static web frontend&#xa;• Round-robin load balancing&#xa;• Gzip compression&#xa;• DNS dynamic resolver (127.0.0.11)&#xa;• Security headers &amp; Rate limit" vertex="1">
-                    <mxGeometry height="150" width="200" x="20" y="50" as="geometry"/>
+                <mxCell id="zone-web" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#FEF3C7;strokeColor=#D97706;fontColor=#92400E;rounded=1;arcSize=5;startSize=28;" value="TẦNG 1: WEB TIER (DMZ / public_net)" vertex="1">
+                    <mxGeometry height="555" width="260" x="320" y="85" as="geometry"/>
                 </mxCell>
-                <mxCell id="static-files" parent="web-tier-box" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#F59E0B;fontColor=#1E293B;tabWidth=80;tabHeight=20;" value="Static Files Mount&#xa;• /frontend/index.html&#xa;• HTML, CSS, JS Single Page App&#xa;• Try_files fallback routing" vertex="1">
-                    <mxGeometry height="100" width="200" x="20" y="230" as="geometry"/>
+                <mxCell id="nginx-proxy" parent="zone-web" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D97706;fontColor=#0F172A;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Nginx 1.28 Gateway (Port 80)&lt;/b&gt;&#xa;• Điểm vào duy nhất (Reverse Proxy)&#xa;• Cân bằng tải Round-Robin&#xa;• Nén Gzip &amp; Security Headers&#xa;• Dynamic DNS (127.0.0.11)" vertex="1">
+                    <mxGeometry height="125" width="220" x="20" y="135" as="geometry"/>
                 </mxCell>
-                <mxCell id="nginx-logs" parent="web-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#F59E0B;fontColor=#1E293B;rounded=1;" value="Logging &amp; Monitoring&#xa;• access.log (response time $rt)&#xa;• upstream addr ($upstream_addr)&#xa;• error.log" vertex="1">
-                    <mxGeometry height="80" width="200" x="20" y="360" as="geometry"/>
+                <mxCell id="static-spa" parent="zone-web" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#F59E0B;fontColor=#0F172A;tabWidth=70;tabHeight=18;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Static Web SPA (frontend/)&lt;/b&gt;&#xa;• HTML5 / CSS3 / JS Vanilla&#xa;• Ảnh mẫu sản phẩm (/images)&#xa;• Lưu trữ: Stateless (mount :ro)" vertex="1">
+                    <mxGeometry height="105" width="220" x="20" y="290" as="geometry"/>
                 </mxCell>
-                <mxCell id="app-tier-box" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=13;fontStyle=1;fillColor=#F3E8FF;strokeColor=#9333EA;fontColor=#581C87;rounded=1;arcSize=8;" value="&lt;font style=&quot;font-size: 10px;&quot;&gt;TẦNG 2: APP TIER (PRIVATE SUBNET - CỔNG 5000)&lt;/font&gt;" vertex="1">
-                    <mxGeometry height="480" width="250" x="610" y="90" as="geometry"/>
+                <mxCell id="web-cloud" parent="zone-web" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FEF9C3;strokeColor=#CA8A04;fontColor=#854D0E;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Vị trí Mạng &amp; Cloud:&lt;/b&gt;&#xa;• Mạng: public_net (DMZ)&#xa;• Chặn nối thẳng sang Data Tier&#xa;• Cloud: Vercel / Cloudflare Edge" vertex="1">
+                    <mxGeometry height="95" width="220" x="20" y="430" as="geometry"/>
                 </mxCell>
-                <mxCell id="node-backend-1" parent="app-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C084FC;fontColor=#1E293B;rounded=1;align=left;spacingLeft=10;" value="Node.js 22 + Express 5&#xa;Backend Instance 1&#xa;• JWT Authentication &amp; PBKDF2&#xa;• RESTful APIs (/api/products, orders)&#xa;• Pg Connection Pool (max 10)&#xa;• Atomic inventory deduction" vertex="1">
-                    <mxGeometry height="120" width="210" x="20" y="50" as="geometry"/>
+                <mxCell id="zone-app" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#F3E8FF;strokeColor=#9333EA;fontColor=#581C87;rounded=1;arcSize=5;startSize=28;" value="TẦNG 2: APP TIER (public_net ↔ private_net)" vertex="1">
+                    <mxGeometry height="555" width="300" x="620" y="85" as="geometry"/>
                 </mxCell>
-                <mxCell id="node-backend-2" parent="app-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C084FC;fontColor=#6B7280;rounded=1;strokeDasharray=3 3;" value="Node.js Backend Instance 2&#xa;(Docker Compose Scale N)&#xa;Cân bằng tải ngang (Scale out)" vertex="1">
-                    <mxGeometry height="70" width="210" x="20" y="190" as="geometry"/>
+                <mxCell id="app-cluster" parent="zone-app" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#9333EA;fontColor=#0F172A;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Node.js 22 + Express 5 Cluster&lt;/b&gt;&#xa;• Port 5000 nội bộ (không mở ra ngoài)&#xa;• Scale ngang: --scale backend=3&#xa;• Healthcheck: /health • Docs: /api/docs/" vertex="1">
+                    <mxGeometry height="110" width="260" x="20" y="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="node-backend-3" parent="app-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C084FC;fontColor=#6B7280;rounded=1;strokeDasharray=3 3;" value="Node.js Backend Instance 3&#xa;(High Concurrency Flash Sale)" vertex="1">
-                    <mxGeometry height="60" width="210" x="20" y="280" as="geometry"/>
+                <mxCell id="app-logic" parent="zone-app" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FAF5FF;strokeColor=#A855F7;fontColor=#581C87;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Xử lý Nghiệp vụ &amp; Bảo mật:&lt;/b&gt;&#xa;• Xác thực JWT &amp; phân quyền 3 Role RBAC&#xa;• Connection Pool pg (max 10/instance)&#xa;• Giao dịch ACID (SELECT FOR UPDATE)&#xa;• Lưu trữ: Stateless (không giữ session)" vertex="1">
+                    <mxGeometry height="125" width="260" x="20" y="185" as="geometry"/>
                 </mxCell>
-                <mxCell id="app-features" parent="app-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FAF5FF;strokeColor=#A855F7;fontColor=#581C87;rounded=1;" value="App Features:&#xa;• Healthcheck /health&#xa;• Graceful shutdown (SIGTERM)&#xa;• Row-level lock (FOR UPDATE)" vertex="1">
-                    <mxGeometry height="80" width="210" x="20" y="360" as="geometry"/>
+                <mxCell id="app-cloud" parent="zone-app" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FDF4FF;strokeColor=#C026D3;fontColor=#701A75;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Vị trí Mạng &amp; Cloud:&lt;/b&gt;&#xa;• Cầu nối duy nhất tới Data Tier&#xa;• Cloud PaaS: Render Web Service (SG)&#xa;• Serverless: Vercel (api/index.js)&#xa;• Gọi Google OAuth &amp; Gmail/Brevo API" vertex="1">
+                    <mxGeometry height="125" width="260" x="20" y="340" as="geometry"/>
                 </mxCell>
-                <mxCell id="db-tier-box" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=13;fontStyle=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontColor=#14532D;rounded=1;arcSize=8;startSize=30;" value="&lt;font style=&quot;font-size: 10px;&quot;&gt;TẦNG 3: DATA TIER (PRIVATE SUBNET - CỔNG 5432)&lt;/font&gt;" vertex="1">
-                    <mxGeometry height="480" width="230" x="910" y="90" as="geometry"/>
+                <mxCell id="app-scale-note" parent="zone-app" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#EDE9FE;strokeColor=#8B5CF6;fontColor=#4C1D95;rounded=1;align=center;fontSize=10;" value="Tự động restart (0.7s) làm mới Pool sau Restore" vertex="1">
+                    <mxGeometry height="40" width="260" x="20" y="485" as="geometry"/>
                 </mxCell>
-                <mxCell id="postgres-db" parent="db-tier-box" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#FFFFFF;strokeColor=#4ADE80;fontColor=#1E293B;align=left;spacingLeft=15;" value="PostgreSQL 15 Alpine&#xa;Database Engine&#xa;• ACID Transactions&#xa;• Connection pooling (max 100)&#xa;• B-Tree Indexes&#xa;• Constraints &amp; Foreign Keys" vertex="1">
-                    <mxGeometry height="130" width="190" x="20" y="50" as="geometry"/>
+                <mxCell id="zone-data" parent="1" style="swimlane;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontColor=#14532D;rounded=1;arcSize=5;startSize=28;" value="TẦNG 3: DATA TIER &amp; LƯU TRỮ (private_net)" vertex="1">
+                    <mxGeometry height="555" width="390" x="960" y="85" as="geometry"/>
                 </mxCell>
-                <mxCell id="db-tables" parent="db-tier-box" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontColor=#1E293B;tabWidth=80;tabHeight=20;" value="Database Tables:&#xa;• users, user_addresses&#xa;• categories (10 topics)&#xa;• products (24 items, images)&#xa;• orders, order_items" vertex="1">
-                    <mxGeometry height="110" width="190" x="20" y="200" as="geometry"/>
+                <mxCell id="postgres-db" parent="zone-data" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=14;fillColor=#FFFFFF;strokeColor=#16A34A;fontColor=#0F172A;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;PostgreSQL 15 Alpine&lt;/b&gt;&#xa;• Port 5432 (private_net)&#xa;• 8 bảng ACID + 13 Index&#xa;• Cách ly Internet hoàn toàn" vertex="1">
+                    <mxGeometry height="120" width="175" x="20" y="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="db-storage" parent="db-tier-box" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontColor=#1E293B;rounded=1;" value="Data Persistence &amp; Backup&#xa;• pg_data Docker Volume&#xa;• scripts/backup.sh (pg_dump)&#xa;• scripts/restore.sh (psql)" vertex="1">
-                    <mxGeometry height="100" width="190" x="20" y="340" as="geometry"/>
+                <mxCell id="pg-volume" parent="zone-data" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#22C55E;fontColor=#0F172A;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Lưu trữ Bền vững&lt;/b&gt;&#xa;• Volume: pg_data&#xa;• Ảnh upload: BYTEA&#xa;• Bền vững khi restart" vertex="1">
+                    <mxGeometry height="120" width="155" x="215" y="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="conn-client-nginx" edge="1" parent="1" source="user-browser" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#2563EB;strokeWidth=2;" target="nginx-proxy" value="HTTP Request&#xa;Port 80">
+                <mxCell id="backup-dr" parent="zone-data" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#F0FDF4;strokeColor=#059669;fontColor=#064E3B;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Sao lưu, Phục hồi &amp; Kiểm chứng (DR):&lt;/b&gt;&#xa;• Sao lưu nén gzip: scripts/backup.sh → ./backups/&#xa;• Phục hồi nhanh: scripts/restore.sh (RTO 1–2s)&#xa;• Shadow Verify: đối soát 8 bảng trên DB thử nghiệm" vertex="1">
+                    <mxGeometry height="115" width="350" x="20" y="195" as="geometry"/>
+                </mxCell>
+                <mxCell id="data-cloud" parent="zone-data" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#10B981;fontColor=#065F46;rounded=1;align=left;spacingLeft=10;fontSize=11;" value="&lt;b&gt;Vị trí Mạng &amp; Cloud:&lt;/b&gt;&#xa;• Mạng: private_net (Local chỉ mở 127.0.0.1:5432)&#xa;• Cloud DB: Render Managed PostgreSQL (auramall-db)&#xa;• Cloud Backup: backup-cloud.sh → Cloud Storage" vertex="1">
+                    <mxGeometry height="110" width="350" x="20" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="data-isolation-note" parent="zone-data" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#BBF7D0;strokeColor=#16A34A;fontColor=#14532D;rounded=1;align=center;fontSize=10;" value="Chỉ nhận kết nối từ App Tier (Port 5432)" vertex="1">
+                    <mxGeometry height="45" width="350" x="20" y="480" as="geometry"/>
+                </mxCell>
+                <mxCell id="summary-flow" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#0F172A;rounded=1;align=left;spacingLeft=12;fontSize=11;" value="&lt;b&gt;1. Luồng dữ liệu chính:&lt;/b&gt;&#xa;• Tĩnh: User → Cloudflare → Nginx (:80) → Static SPA&#xa;• API: User → Cloudflare → Nginx → Backend (:5000) → PostgreSQL (:5432)" vertex="1">
+                    <mxGeometry height="85" width="430" x="30" y="680" as="geometry"/>
+                </mxCell>
+                <mxCell id="summary-network" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#0F172A;rounded=1;align=left;spacingLeft=12;fontSize=11;" value="&lt;b&gt;2. Cô lập mạng &amp; Lưu trữ:&lt;/b&gt;&#xa;• public_net (DMZ): Nginx ↔ Backend | private_net: Backend ↔ DB&#xa;• Web &amp; App: Stateless (scale dễ) | Data: Stateful (Volume pg_data)" vertex="1">
+                    <mxGeometry height="85" width="430" x="480" y="680" as="geometry"/>
+                </mxCell>
+                <mxCell id="summary-cloud" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#0F172A;rounded=1;align=left;spacingLeft=12;fontSize=11;" value="&lt;b&gt;3. Thành phần đưa lên Cloud:&lt;/b&gt;&#xa;• Edge/SSL: Cloudflare Tunnel • Auth/Mail: Google OAuth &amp; Gmail API&#xa;• 24/7 PaaS: Render Web + Managed PostgreSQL (Singapore)" vertex="1">
+                    <mxGeometry height="85" width="420" x="930" y="680" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-user-cf" edge="1" parent="1" source="user-browser" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#2563EB;strokeWidth=2;fontSize=10;" target="cloudflare-edge" value="HTTPS :443">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="conn-k6-nginx" edge="1" parent="1" source="k6-loadtest" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.75;entryDx=0;entryDy=0;strokeColor=#DC2626;strokeWidth=2;dashed=1;" target="nginx-proxy" value="Load Traffic&#xa;80% Read / 20% Write">
+                <mxCell id="e-cf-nginx" edge="1" parent="1" source="cloudflare-edge" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D97706;strokeWidth=2;fontSize=10;" target="nginx-proxy" value="Tunnel :80">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="conn-nginx-app" edge="1" parent="1" source="nginx-proxy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#D97706;strokeWidth=2;" target="node-backend-1" value="Upstream Proxy&#xa;backend_nodes:5000">
+                <mxCell id="e-k6-nginx" edge="1" parent="1" source="k6-loadtest" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#DC2626;strokeWidth=1.5;dashed=1;fontSize=10;" target="nginx-proxy" value="Load Test">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="conn-app-db" edge="1" parent="1" source="node-backend-1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;strokeColor=#7C3AED;strokeWidth=2;" target="postgres-db" value="PostgreSQL TCP&#xa;database:5432&#xa;(Connection Pool)">
+                <mxCell id="e-nginx-spa" edge="1" parent="1" source="nginx-proxy" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D97706;strokeWidth=1.5;fontSize=10;" target="static-spa" value="Static">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="conn-dbeaver-db" edge="1" parent="1" source="dbeaver" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;strokeWidth=1;dashed=1;" target="postgres-db" value="Local Port 5432&#xa;(Dev Access)">
+                <mxCell id="e-nginx-app" edge="1" parent="1" source="nginx-proxy" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9333EA;strokeWidth=2;fontSize=10;" target="app-cluster" value="Proxy :5000&#xa;(Round-Robin)">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-app-logic" edge="1" parent="1" source="app-cluster" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9333EA;strokeWidth=1.5;" target="app-logic" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-app-db" edge="1" parent="1" source="app-cluster" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#16A34A;strokeWidth=2;fontSize=10;" target="postgres-db" value="TCP :5432&#xa;(Pool)">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-db-vol" edge="1" parent="1" source="postgres-db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#16A34A;strokeWidth=1.5;endArrow=classic;startArrow=classic;fontSize=10;" target="pg-volume" value="R/W">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-db-backup" edge="1" parent="1" source="postgres-db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#059669;strokeWidth=1.5;dashed=1;fontSize=10;" target="backup-dr" value="pg_dump / psql">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-app-cloud3rd" edge="1" parent="1" source="app-cloud" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#3B82F6;strokeWidth=1.5;dashed=1;fontSize=10;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="cloud-3rd-party" value="HTTPS :443 (OAuth2 / Email API)">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
-                            <mxPoint x="290" y="510"/>
-                            <mxPoint x="290" y="600"/>
-                            <mxPoint x="1005" y="600"/>
+                            <mxPoint x="600" y="488"/>
+                            <mxPoint x="600" y="660"/>
+                            <mxPoint x="300" y="660"/>
+                            <mxPoint x="300" y="483"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>

@@ -1,0 +1,56 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{muc_tai:1_20VU}
+    ✓ 'p(95)<1000' p(95)=5.78ms
+
+    http_req_duration{muc_tai:2_100VU}
+    ✓ 'p(95)<1000' p(95)=5.95ms
+
+    http_req_duration{muc_tai:3_300VU}
+    ✓ 'p(95)<1000' p(95)=12.83ms
+
+    http_req_failed{muc_tai:1_20VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc_tai:2_100VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+    http_req_failed{muc_tai:3_300VU}
+    ✓ 'rate<0.05' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 78694   784.856179/s
+    checks_succeeded...: 100.00% 78694 out of 78694
+    checks_failed......: 0.00%   0 out of 78694
+
+    ✓ mã phản hồi là 200
+    ✓ có dữ liệu sản phẩm
+
+    HTTP
+    http_req_duration..............: avg=5.54ms   min=1.02ms   med=4.52ms   max=94.07ms p(90)=8.38ms   p(95)=11.39ms 
+      { expected_response:true }...: avg=5.54ms   min=1.02ms   med=4.52ms   max=94.07ms p(90)=8.38ms   p(95)=11.39ms 
+      { muc_tai:1_20VU }...........: avg=4.52ms   min=1.98ms   med=4.4ms    max=23.4ms  p(90)=5.41ms   p(95)=5.78ms  
+      { muc_tai:2_100VU }..........: avg=4.2ms    min=1.02ms   med=4.01ms   max=28.96ms p(90)=5.34ms   p(95)=5.95ms  
+      { muc_tai:3_300VU }..........: avg=5.97ms   min=1.04ms   med=4.8ms    max=94.07ms p(90)=9.46ms   p(95)=12.83ms 
+    http_req_failed................: 0.00%  0 out of 39347
+      { muc_tai:1_20VU }...........: 0.00%  0 out of 1613
+      { muc_tai:2_100VU }..........: 0.00%  0 out of 8239
+      { muc_tai:3_300VU }..........: 0.00%  0 out of 29495
+    http_reqs......................: 39347  392.42809/s
+
+    EXECUTION
+    iteration_duration.............: avg=306.97ms min=102.66ms med=307.77ms max=541.6ms p(90)=467.16ms p(95)=486.79ms
+    iterations.....................: 39347  392.42809/s
+    vus............................: 7      min=2          max=300
+    vus_max........................: 400    min=400        max=400
+
+    NETWORK
+    data_received..................: 338 MB 3.4 MB/s
+    data_sent......................: 3.9 MB 39 kB/s
+
+
+
